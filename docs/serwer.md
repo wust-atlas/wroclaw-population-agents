@@ -6,9 +6,9 @@ Wszystko idzie przez `docker compose` (plik `docker-compose.yml` w katalogu repo
 
 ## Kto co uruchamia
 
-Serwer z GPU ma prowadzący. Nasz `docker compose` stawia na nim dwa kontenery: `vllm` (Qwen3.8-27B przez API zgodne z OpenAI)
+Serwer z GPU ma prowadzący. Nasz `docker compose` stawia na nim dwa kontenery: serwer modelu `vllm-qwen` (Qwen3.8-27B przez API zgodne z OpenAI)
 i `eksperyment` (nasz potok). Potok musi działać tam, gdzie leżą arkusze ortofotomapy: czyta je z dysku, wycina zdjęcia
-budynków i wysyła do modelu tylko te wycinki. Jeśli prowadzący wystawia model sam, nie uruchamiamy `vllm`, a jego adres
+budynków i wysyła do modelu tylko te wycinki. Jeśli prowadzący wystawia model sam, nie uruchamiamy serwera modelu, a jego adres
 wpisujemy w `LOKALNY_URL` w `.env`.
 
 Do ustalenia z prowadzącym:
@@ -41,20 +41,22 @@ Do ustalenia z prowadzącym:
 git clone <repo> && cd ortofotomapa && git checkout <gałąź albo commit przebiegu>
 docker run --rm --gpus all ubuntu nvidia-smi        # Docker widzi GPU
 mkdir -p data wyniki                                # przed pierwszym `docker compose run`, inaczej Docker założy je jako root
-docker compose build                                # obraz potoku
+docker compose build eksperyment                    # obraz potoku
 docker compose run --rm --entrypoint pytest eksperyment   # testy w kontenerze
 cat > .env <<EOF
 UID=$(id -u)
 GID=$(id -g)
 ANTHROPIC_API_KEY=...
 ROWNOLEGLE=32
+COMPOSE_PROFILES=qwen
 EOF
 ```
 
 `.env` czyta `docker compose`: z `UID` i `GID` pliki w `wyniki/` należą do nas, a nie do roota. `ANTHROPIC_API_KEY` jest
 potrzebny tylko szperaczowi (Haiku z wyszukiwarką, ok. 80 USD na całe miasto); konto musi mieć środki. `ROWNOLEGLE` to liczba
 zapytań do vLLM naraz: vLLM łączy je w paczki, więc więcej znaczy szybciej, do granicy pamięci GPU. Szperacze idą osobno,
-najwyżej 8 naraz (`ROWNOLEGLE` w `szperacz.py`). Pliku `.env` nie ma w gicie.
+najwyżej 8 naraz (`ROWNOLEGLE` w `szperacz.py`). `COMPOSE_PROFILES` wybiera serwer modelu (`docs/modele.md`). Pliku `.env`
+nie ma w gicie.
 
 Każde długie polecenie uruchamiaj w `tmux` (sesja przetrwa rozłączenie SSH; wyjście: Ctrl-b d, powrót: `tmux a -t nazwa`)
 i z `tee`, bo `docker compose run --rm` usuwa kontener razem z jego logiem. `-T` wyłącza terminal, więc `tee` dostaje czysty tekst.
@@ -102,8 +104,8 @@ Robimy to osobno, żeby GPU nie czekało na pobieranie.
 ## 4. Serwer modelu (vLLM)
 
 ```bash
-docker compose --profile gpu up -d vllm      # pierwszy start pobiera wagi (54 GB) do wolumenu hf-cache
-docker compose logs -f vllm                  # czekamy na "Application startup complete"
+docker compose up -d                         # serwer z COMPOSE_PROFILES; pierwszy start pobiera wagi (54 GB) do wolumenu hf-cache
+docker compose logs -f                       # czekamy na "Application startup complete"
 curl -s http://localhost:8000/v1/models      # zwraca nazwę modelu
 ```
 
@@ -114,11 +116,12 @@ Ustawienia są w `docker-compose.yml` i pochodzą z przepisu vLLM dla Qwen3.8 (o
 - `--max-model-len 131072`: bilansujący w pętli wysyła do ok. 100 tys. tokenów i dostaje do 16 tys. (`MAX_TOKENS` w `llm.py`).
   Przy mniejszej wartości vLLM odrzuca zapytania, a w logu pojawia się `stop` = `odrzucone: ...`.
 - `--limit-mm-per-prompt {"image":8}`: świadek wysyła do 8 zdjęć (do 4 widoków i do 4 fasad, JPEG do 768 px).
-- Na karcie mniejszej niż 80 GB: `VLLM_MODEL=Qwen/Qwen3.8-27B-FP8` w `.env` i ta sama nazwa w polu `model` wszystkich plików
-  `eksperymenty/*qwen*.toml`. Przy kilku GPU: `VLLM_TP=<liczba kart>`.
+- Na karcie mniejszej niż 80 GB: `QWEN_MODEL=Qwen/Qwen3.8-27B-FP8` w `.env` i ta sama nazwa w polu `model` wszystkich plików
+  `eksperymenty/*qwen*.toml`. Przy kilku GPU: `QWEN_TP=<liczba kart>`.
+- Inny model (Mistral 5 Nano albo Flash): `docs/modele.md`.
 
 Potok wysyła zapytania funkcją `_wyslij_lokalnie` w `src/agenci/llm.py`: `chat.completions`, zdjęcia jako data URL w base64,
-odpowiedź ograniczona schematem JSON, poziom rozumowania w `chat_template_kwargs` (`EFFORT`, domyślnie `medium`).
+odpowiedź ograniczona schematem JSON, poziom rozumowania `EFFORT` (domyślnie `medium`) w postaci, jaką zna model (`_wysilek`).
 
 ## 5. Próba na trzech arkuszach
 
@@ -128,7 +131,7 @@ Najpierw zapisujemy, na czym liczymy (bez tego nie odtworzymy przebiegu):
 mkdir -p wyniki/meta
 git rev-parse HEAD > wyniki/meta/commit.txt
 docker compose config --no-interpolate > wyniki/meta/compose.yml     # bez interpolacji, żeby klucz API nie trafił do pliku
-docker compose --profile gpu images > wyniki/meta/obrazy.txt
+docker compose images > wyniki/meta/obrazy.txt
 curl -s http://localhost:8000/version > wyniki/meta/vllm_wersja.json
 curl -s http://localhost:8000/v1/models > wyniki/meta/vllm_modele.json
 nvidia-smi > wyniki/meta/gpu.txt

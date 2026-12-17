@@ -1,6 +1,6 @@
 """Wywołania modelu: jeden klient z pamięcią odpowiedzi w SQLite.
 
-Model `claude-*` idzie do API Anthropic (klucz w ANTHROPIC_API_KEY). Każdy inny model (np. Qwen/Qwen3.8-27B) idzie do
+Model `claude-*` idzie do API Anthropic (klucz w ANTHROPIC_API_KEY). Każdy inny model (np. Qwen/Qwen3.8-27B, Mistral 5) idzie do
 serwera zgodnego z API OpenAI pod adresem LOKALNY_URL (domyślnie vLLM na http://localhost:8000/v1); odpowiedź jest
 ograniczona schematem JSON, a koszt to 0 USD.
 
@@ -91,6 +91,13 @@ def _przyklad(schemat):
     if typ == "array":
         return []
     return {"string": "", "integer": 1, "number": 0.5, "boolean": False}.get(typ)
+
+
+def _wysilek(model):
+    """Poziom rozumowania dla vLLM: Mistral 5 zna tylko low/high/max w polu reasoning_effort, Qwen bierze go przez szablon czatu."""
+    if "mistral" in model.lower():
+        return {"reasoning_effort": "low" if EFFORT == "low" else "high"}
+    return {"chat_template_kwargs": {"reasoning_effort": EFFORT}}
 
 
 class Klient:
@@ -208,7 +215,7 @@ class Klient:
             model=self.model, max_tokens=MAX_TOKENS,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": bloki}],
             response_format={"type": "json_schema", "json_schema": {"name": "odpowiedz", "schema": schemat}},
-            extra_body={"chat_template_kwargs": {"reasoning_effort": EFFORT}})
+            extra_body=_wysilek(self.model))
         wybor = odp.choices[0]
         dane = _json(wybor.message.content) if wybor.finish_reason == "stop" and wybor.message.content else None
         rozumowanie = getattr(wybor.message, "reasoning_content", None) or getattr(wybor.message, "reasoning", None)  # zależy od wersji vLLM

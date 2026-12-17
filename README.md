@@ -12,6 +12,7 @@ Przebieg testowy to 3 arkusze ortofotomapy wokół pl. Grunwaldzkiego (680 budyn
 | `docs/architektura.md` | agenci, pętla, dane w kodzie, gdzie co jest w `src/` |
 | `docs/rubryka.md` | skąd są stałe rubryki (Pirowski i Bartos 2018) |
 | `docs/serwer.md` | przebieg na całym mieście na serwerze z GPU (Docker): próba, cały Wrocław, ablacje, co zabrać z serwera |
+| `docs/modele.md` | wybór modelu na serwerze: Qwen3.8-27B, Mistral 5 Nano albo Flash, i jak przełączyć |
 | `docs/odkrycia.md` | dziennik odkryć i problemów po drodze, ze zdjęciami (materiał na artykuł blogowy) |
 | `src/agenci/`, `src/ortofoto/` | kod i pełne prompty |
 | `eksperymenty/*.toml` | konfiguracje przebiegów |
