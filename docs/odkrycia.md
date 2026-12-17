@@ -138,3 +138,10 @@ Nowy wpis dopisujemy na końcu, według wzoru:
 **Po drodze.** Przy pierwszym podejściu API zwracało przejściowe błędy, a przy drugim skończyły się środki na koncie; plik wznowienia uratował 661 gotowych odpowiedzi świadka.
 **Zdjęcie.** ![mnożniki](odkrycia/mnozniki_po_poprawkach.jpg) ![trzy rejony](odkrycia/srlm_po_poprawkach.jpg)
 
+
+### Pawilon przy akademiku dostał 128 studentów
+
+**Co zobaczyliśmy.** Szperacz znalazł na stronie UWr pojemność akademika Dwudziestolatka przy Piastowskiej 1: 802 miejsca. BDOT10k dzieli ten budynek na dwa segmenty z funkcją „dom studencki”: ośmiokondygnacyjny wieżowiec (Piastowska 1) i dwukondygnacyjny pawilon przy nim (Piastowska 1a). Liczbę dzieliliśmy według powierzchni brutto, więc wieżowiec dostał 674 osoby, a pawilon 128. Świadek dobrze rozpoznał pawilon jako usługi i wzór dawał mu 0, ale podział tego nie widział.
+**Dlaczego to ważne.** Suma dla akademika się zgadzała, ale cel to liczba mieszkańców w każdym budynku. Przy akademikach i hotelach ewidencja często dokleja do budynku mieszkalnego segmenty usługowe z tą samą funkcją.
+**Co zmieniliśmy.** Liczbę z internetu dzielimy między segmenty według szacunku wzoru, czyli według tego, co świadek zobaczył w każdym z nich. Według powierzchni dzielimy tylko wtedy, gdy wzór daje 0 wszystkim segmentom. Tu wieżowiec dostaje 802, a pawilon 0.
+**Zdjęcie.** ![Dwudziestolatka: wieżowiec i pawilon](odkrycia/akademik_pawilon.jpg) Czerwony: wieżowiec, niebieski: pawilon; linia ciągła to obrys przesunięty na dach.

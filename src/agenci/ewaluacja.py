@@ -84,7 +84,8 @@ def miary_srlm(t, kolumna="suma"):
 def podsumowanie_srlm(numery=None, prog=POKRYCIE):
     """Ocena na SRLM każdego przebiegu z wynikami: rejony, których zabudowa mieszkalna ma predykcję w co najmniej `prog`.
 
-    Pętlę oceniamy przed i po uzgadnianiu (SRLM nie zna żadna runda); `nsp_2021` to sam spis rozłożony na rejony.
+    Przebieg z modelem oceniamy po każdym etapie: `mieszkancy_r0` to sam świadek (przed pętlą), `mieszkancy_wzor` wynik przed
+    szperaczem, `mieszkancy` wynik końcowy; `nsp_2021` to sam spis rozłożony na rejony.
     Zwraca (miary na przebieg, tabela rejonów).
     """
     rejony = wczytaj_srlm(numery)
@@ -97,7 +98,7 @@ def podsumowanie_srlm(numery=None, prog=POKRYCIE):
         bud = wczytaj_budynki(obszar)
         miasto, kw = budynki_w_kwadratach(obszar if obszar is not None else zasieg())
         p = wczytaj(plik.stem)
-        kolumny = ["mieszkancy_r0", "mieszkancy"] if "mieszkancy_r0" in p else [kolumna(p)]
+        kolumny = [k for k in ("mieszkancy_r0", "mieszkancy_wzor", "mieszkancy") if k in p] or [kolumna(p)]
         tu = rejony[rejony.intersects(bud.union_all())]
         for kol in kolumny:
             t = ocena_rejonow(osoby(p, miasto, kw, kol), bud, tu)

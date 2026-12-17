@@ -1,0 +1,4 @@
+# Ablacja bez modelu na 3 arkuszach: rubryka z literatury z klasą z BDOT10k, oba mnożniki 1. Różnica wobec świadka to wkład zdjęć.
+opis = "3 arkusze: rubryka z rekordu BDOT10k, bez zdjęć"
+estymator = "z_rekordu"
+arkusze = ["6.148.12.04.2", "6.148.12.04.4", "6.148.12.05.1"]

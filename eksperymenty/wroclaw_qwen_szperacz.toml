@@ -1,0 +1,7 @@
+# Ablacja na całym Wrocławiu: świadek i szperacz bez pętli. Uruchamiać po wroclaw_qwen.toml: odpowiedzi świadka i większość
+# odpowiedzi szperacza przychodzą wtedy z pamięci, więc GPU prawie nie pracuje.
+opis = "Wrocław: świadek i szperacz bez pętli; Qwen3.8-27B, szperacz Haiku 5.5"
+estymator = "wzor"
+szukaj = true
+model = "Qwen/Qwen3.8-27B"
+model_szperacza = "claude-haiku-5-5"

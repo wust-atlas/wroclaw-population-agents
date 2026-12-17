@@ -11,7 +11,7 @@ Przebieg testowy to 3 arkusze ortofotomapy wokół pl. Grunwaldzkiego (680 budyn
 | `notebooks/proof_of_concept.ipynb` | cały potok na 3 arkuszach: dane, zdjęcia, LiDAR, fasady, świadek, pętla, szperacz, rejony SRLM i walidacja |
 | `docs/architektura.md` | agenci, pętla, dane w kodzie, gdzie co jest w `src/` |
 | `docs/rubryka.md` | skąd są stałe rubryki (Pirowski i Bartos 2018) |
-| `docs/serwer.md` | przebieg na całym mieście na serwerze z GPU |
+| `docs/serwer.md` | przebieg na całym mieście na serwerze z GPU (Docker): próba, cały Wrocław, ablacje, co zabrać z serwera |
 | `docs/odkrycia.md` | dziennik odkryć i problemów po drodze, ze zdjęciami (materiał na artykuł blogowy) |
 | `src/agenci/`, `src/ortofoto/` | kod i pełne prompty |
 | `eksperymenty/*.toml` | konfiguracje przebiegów |
@@ -34,7 +34,7 @@ Wysokość z LiDAR-u i punkty adresowe OSM kod pobiera sam przy pierwszym urucho
 
 ## Użycie
 
-Jeden plik `eksperymenty/*.toml` to jeden przebieg. Pole `estymator` wybiera wariant: `objetosc_bdot` to baseline bez modelu (objętość budynków mieszkalnych i eksploatowanych według BDOT10k), `wzor` to świadek i wzór, a `petla` dodaje pętlę ze spisem.
+Jeden plik `eksperymenty/*.toml` to jeden przebieg. Pole `estymator` wybiera wariant: `objetosc_bdot` to baseline bez modelu (objętość budynków mieszkalnych i eksploatowanych według BDOT10k), `z_rekordu` to rubryka z klasą z BDOT10k i oboma mnożnikami równymi 1 (bez zdjęć), `wzor` to świadek i wzór, a `petla` dodaje pętlę ze spisem.
 
 ```toml
 estymator = "petla"
@@ -50,7 +50,7 @@ uv run python -m agenci.ewaluacja   # ocena na SRLM
 uv run pytest
 ```
 
-Wyniki trafiają do `wyniki/eksperymenty/`: `<przebieg>.csv` (jeden wiersz na budynek), `__dialog.csv` (rozmowa agentów), `__bilans.csv` (kwadraty po rundach). Odpowiedzi modeli zostają w `wyniki/eksperymenty.sqlite`, więc powtórka jest darmowa, chyba że zmieni się prompt. Odpowiedź bez poprawnego JSON-a nie trafia do pamięci, a klient ponawia ją do 5 razy; gdy świadek mimo to nie odpowie, budynek dostaje wynik z samej rubryki i rekordu (`zapasowy = True`). Gotowe budynki świadek dopisuje na bieżąco do `<przebieg>.czesc.csv`, więc przerwany przebieg wznawia się bez ponownego wycinania zdjęć. Katalogu `wyniki/` nie ma w gicie.
+Wyniki trafiają do `wyniki/eksperymenty/`: `<przebieg>.csv` (jeden wiersz na budynek), `__dialog.csv` (rozmowa agentów), `__bilans.csv` (kwadraty po rundach). Odpowiedzi modeli zostają w `wyniki/eksperymenty.sqlite` razem z rozumowaniem modelu i zapytaniami szperacza, więc powtórka jest darmowa, chyba że zmieni się prompt. Stan przebiegu (wyniki zapasowe, odrzucone zapytania, przepustowość) wypisuje `python -m agenci.kontrola <przebieg>`. Odpowiedź bez poprawnego JSON-a nie trafia do pamięci, a klient ponawia ją do 5 razy; gdy świadek mimo to nie odpowie, budynek dostaje wynik z samej rubryki i rekordu (`zapasowy = True`). Gotowe budynki świadek dopisuje na bieżąco do `<przebieg>.czesc.csv`, więc przerwany przebieg wznawia się bez ponownego wycinania zdjęć. Katalogu `wyniki/` nie ma w gicie.
 
 ## Jak wyglądają dane
 
@@ -126,7 +126,7 @@ Agent nie widzi zdjęć. Czyta opisy budynków z takich kwadratów, stawia diagn
 
 Większość ludzi siedzi w kilku dużych budynkach. Przy `szukaj = true` model z wyszukiwarką internetową dostaje adresy i rekord wszystkich akademików, internatów i budynków hotelowych z BDOT10k, a do tego najwyżej 4 innych budynków z każdego arkusza: najpierw zamieszkania zbiorowego, potem tych z największym szacunkiem. Hotele sprawdzamy, bo pod tą funkcją bywają prywatne akademiki i mikroapartamenty na wynajem długoterminowy: na przykład Starter przy wybrzeżu Pasteura 18 (dawny Hotel Asystenta UWr) ma 149 kawalerek po 11–27 m², a w BDOT10k jest hotelem. Zwykły hotel dla turystów szperacz zgłasza jako brak, a kawalerkę liczy jako jedno miejsce. Szuka liczby miejsc albo mieszkań podanej dla tego konkretnego budynku, najwyżej 2 zapytaniami. Liczba miejsc zastępuje szacunek, a liczbę mieszkań mnożymy przez 1,71 osoby (GUS, Wrocław, 2024). Bez źródła zostaje wynik wzoru (`mieszkancy_wzor`); stronę i zdanie z liczbą zapisujemy w `zrodlo` i `cytat`, a trafienia trzeba przejrzeć.
 
-Ewidencja dzieli jeden budynek zamieszkania zbiorowego, np. akademik, na kilka segmentów, a liczba miejsc w sieci dotyczy całości. Stykające się segmenty z tą samą funkcją w BDOT10k szukamy więc razem, a znalezioną liczbę dzielimy między nie według powierzchni brutto. Gdy grupa obejmuje kilka akademików spiętych łącznikami (jak przy pl. Grunwaldzkim 26 i 28 i Grunwaldzkiej 59), szperacz podaje sumę ich miejsc, ale tylko gdy znajdzie liczbę dla każdego z nich. Grupy bez własnego punktu adresowego nie szukamy, bo dostałaby adres sąsiada i policzyła jego miejsca drugi raz. Gdy szperacz nic nie znajdzie, zostaje wynik wzoru.
+Ewidencja dzieli jeden budynek zamieszkania zbiorowego, np. akademik, na kilka segmentów, a liczba miejsc w sieci dotyczy całości. Stykające się segmenty z tą samą funkcją w BDOT10k szukamy więc razem, a znalezioną liczbę dzielimy między nie według szacunku wzoru, czyli według tego, co świadek zobaczył w każdym segmencie: pawilon usługowy przy wieżowcu akademika nie dostaje jego miejsc. Gdy wzór daje 0 wszystkim segmentom, dzielimy według powierzchni brutto. Gdy grupa obejmuje kilka akademików spiętych łącznikami (jak przy pl. Grunwaldzkim 26 i 28 i Grunwaldzkiej 59), szperacz podaje sumę ich miejsc, ale tylko gdy znajdzie liczbę dla każdego z nich. Grupy bez własnego punktu adresowego nie szukamy, bo dostałaby adres sąsiada i policzyła jego miejsca drugi raz. Gdy szperacz nic nie znajdzie, zostaje wynik wzoru.
 
 ## Co sprawdzamy
 

@@ -9,7 +9,9 @@ o tym konkretnym budynku.
 
 Ewidencja dzieli jeden budynek zamieszkania zbiorowego (np. akademik) na kilka segmentów, a liczba miejsc w sieci dotyczy
 całości. Stykające się segmenty takiego budynku z tą samą funkcją w BDOT10k tworzą więc jedną grupę: szperacz szuka raz na
-grupę, a znalezioną liczbę dzielimy między segmenty według powierzchni brutto. Gdy grupa obejmuje kilka akademików spiętych
+grupę, a znalezioną liczbę dzielimy między segmenty według szacunku wzoru, czyli tego, co o każdym segmencie powiedział
+świadek. Pawilon usługowy przy wieżowcu akademika nie dostaje więc części jego miejsc. Gdy wzór daje 0 wszystkim segmentom,
+dzielimy według powierzchni brutto. Gdy grupa obejmuje kilka akademików spiętych
 łącznikami, szperacz podaje sumę ich miejsc albo brak. Grupy bez własnego punktu adresowego nie szukamy: dostałaby adres
 sąsiada i znalazłaby jego liczbę drugi raz. Pozostałe budynki są osobno, bo stykające się kamienice to osobne budynki
 z osobnymi adresami.
@@ -23,13 +25,14 @@ from pyproj import Transformer
 from shapely.geometry import box
 
 from agenci.estymatory import OSOBY_NA_MIESZKANIE, klasa_bdot
-from agenci.llm import ROWNOLEGLE, tekst
+from agenci.llm import Odpowiedz, tekst
 from ortofoto.arkusze import ARKUSZE, KOLEJNOSC
 
 NA_ARKUSZ = 4  # oprócz ZAWSZE: najwięcej tyle budynków (grup segmentów) z jednego arkusza; wartość na start, do ustalenia z ekspertami
 ZAWSZE = {"dom studencki", "internat lub bursa szkolna", "hotel robotniczy", "hotel", "motel", "pensjonat"}  # funkcje BDOT10k sprawdzane zawsze
 STYK = 0.5  # [m] segmenty bliżej siebie niż tyle uznajemy za stykające się
 MAX_WYSZUKAN = 2  # najwięcej tyle zapytań do wyszukiwarki na budynek
+ROWNOLEGLE = 8  # tyle szperaczy naraz; mniej niż świadków, bo idą do API Claude z limitem zapytań na minutę
 
 SCHEMAT = {
     "type": "object",
@@ -124,14 +127,26 @@ def z_sieci(dane):
     return float(dane["liczba"]) * (OSOBY_NA_MIESZKANIE if dane["znalezione"] == "mieszkania" else 1.0)
 
 
+def podzial(liczba, wzor, b):
+    """Liczba z sieci rozdzielona między segmenty grupy proporcjonalnie do szacunku wzoru (seria o indeksie id), a gdy wzór daje
+    wszystkim 0, proporcjonalnie do powierzchni brutto (zabudowa × kondygnacje) z wierszy BDOT10k b."""
+    wagi = wzor.reindex(b.index).fillna(0.0)
+    if wagi.sum() <= 0:
+        wagi = b.geometry.area * b.kondygnacje.fillna(1)
+    return liczba * wagi / wagi.sum()
+
+
 def poszukaj(klient, pred, bud):
     """Predykcje z kolumnami szperacza; mieszkancy_wzor zachowuje szacunek sprzed szukania, mieszkancy bierze liczbę z sieci
-    podzieloną między segmenty grupy według powierzchni brutto."""
+    podzieloną między segmenty grupy (podzial)."""
     lista = wybierz(pred, bud)
 
     def jeden(ids):
-        return klient.zapytaj(rola="szperacz", system=SYSTEM, tresc=[tekst(opis(ids, pred, bud))], schemat=SCHEMAT,
-                              budynek=ids[0], wyszukiwan=MAX_WYSZUKAN)
+        try:
+            return klient.zapytaj(rola="szperacz", system=SYSTEM, tresc=[tekst(opis(ids, pred, bud))], schemat=SCHEMAT,
+                                  budynek=ids[0], wyszukiwan=MAX_WYSZUKAN)
+        except Exception as e:  # awaria API przy jednej grupie nie przerywa przebiegu; powtórka przebiegu spróbuje znowu
+            return Odpowiedz(None, 0.0, f"{type(e).__name__}: {e}"[:300])
 
     with ThreadPoolExecutor(ROWNOLEGLE) as ex:
         odpowiedzi = list(ex.map(jeden, lista))
@@ -144,7 +159,6 @@ def poszukaj(klient, pred, bud):
         dane = odp.dane or {"znalezione": "brak", "liczba": 0, "zrodlo": "", "cytat": f"szperacz: {odp.stop}"}
         p.loc[maska, ["znalezione", "liczba_z_sieci", "zrodlo", "cytat"]] = [dane["znalezione"], dane["liczba"], dane["zrodlo"], dane["cytat"]]
         if (m := z_sieci(odp.dane)) is not None:
-            brutto = bud.geometry.area.loc[ids] * bud.kondygnacje.loc[ids].fillna(1)
-            p.loc[maska, "mieszkancy"] = p.loc[maska, "budynek"].map(m * brutto / brutto.sum())
+            p.loc[maska, "mieszkancy"] = p.loc[maska, "budynek"].map(podzial(m, p.loc[maska].set_index("budynek").mieszkancy_wzor, bud.loc[ids]))
         p.loc[maska, "koszt_usd"] = p.loc[maska, "koszt_usd"].fillna(0.0) + odp.koszt_usd / len(ids)
     return p

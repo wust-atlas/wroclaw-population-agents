@@ -31,7 +31,7 @@ from agenci.szperacz import poszukaj
 from ortofoto.arkusze import ARKUSZE
 from ortofoto.budynki import wczytaj_budynki
 
-BASELINE = {"objetosc_bdot": objetosc_bdot}
+BASELINE = {"objetosc_bdot": objetosc_bdot, "z_rekordu": z_rekordu}  # bez modelu; objetosc_bdot daje m³, z_rekordu osoby
 KOLUMNY_SWIADKA = ["budynek", "liczba_widokow", *SCHEMAT_OBSERWACJI["required"], "mieszkancy", "zapasowy", "koszt_usd", "stop", "blad"]
 
 
@@ -39,7 +39,7 @@ KOLUMNY_SWIADKA = ["budynek", "liczba_widokow", *SCHEMAT_OBSERWACJI["required"],
 class Konfiguracja:
     nazwa: str  # nazwa pliku TOML
     opis: str = ""
-    estymator: str = "wzor"  # objetosc_bdot (baseline) | wzor (świadek + rubryka) | petla (wzór + uzgadnianie)
+    estymator: str = "wzor"  # objetosc_bdot, z_rekordu (baseline'y) | wzor (świadek + rubryka) | petla (wzór + uzgadnianie)
     szukaj: bool = False  # czy szperacz szuka w sieci liczby miejsc albo mieszkań dla największych budynków
     model: str = "claude-haiku-5-5"
     model_szperacza: str | None = None  # szperacz potrzebuje wyszukiwarki z API Claude; None = ten sam model co reszta
@@ -100,7 +100,9 @@ def _swiadek_i_wzor(klient, bud, ids, czesc=None):
             if n % 500 == 0 or n == len(zostale):  # długi przebieg: postęp co 500 budynków
                 print(f"świadek: {n}/{len(zostale)} budynków, {(time.perf_counter() - start) / 60:.0f} min", flush=True)
     nowe = pd.DataFrame(wiersze).reindex(columns=KOLUMNY_SWIADKA)
-    return pd.concat([gotowe, nowe], ignore_index=True) if len(gotowe) else nowe
+    wynik = pd.concat([gotowe, nowe], ignore_index=True) if len(gotowe) else nowe
+    # ta sama kolejność po wznowieniu co w przebiegu bez przerwy: od niej zależą prompty pętli, a więc trafienia w pamięć odpowiedzi
+    return wynik.sort_values("budynek", ignore_index=True)
 
 
 def uruchom(konf, na_sucho=False):
@@ -112,7 +114,8 @@ def uruchom(konf, na_sucho=False):
     koszt = 0.0
     if konf.estymator in BASELINE:
         policz = BASELINE[konf.estymator]
-        pred = pd.DataFrame({"budynek": ids, "objetosc_m3": [policz(zbuduj_karte(bud.loc[i], obrazy=False)) for i in ids], "blad": None})
+        kol = "objetosc_m3" if konf.estymator == "objetosc_bdot" else "mieszkancy"
+        pred = pd.DataFrame({"budynek": ids, kol: [policz(zbuduj_karte(bud.loc[i], obrazy=False)) for i in ids], "blad": None})
     else:
         klient = Klient(konf.model, konf.nazwa, na_sucho)
         czesc = None if na_sucho else PRZEBIEGI / f"{konf.nazwa}.czesc.csv"

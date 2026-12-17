@@ -11,6 +11,7 @@ Moduły (w kolejności przepływu danych):
     szperacz     - agent z wyszukiwarką: liczba miejsc albo mieszkań dla największych budynków
     eksperyment  - konfiguracja przebiegu (TOML) i uruchomienie na zbiorze budynków
     ewaluacja    - ocena na rejonach SRLM
+    kontrola     - stan przebiegu: odpowiedzi modelu, wyniki zapasowe, przepustowość
 """
 
 from ortofoto import KORZEN, WYNIKI

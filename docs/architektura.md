@@ -25,7 +25,7 @@ Model dostaje do 8 obrazów, każdy z podpisem, np. `Widok N: kamera patrzy na p
 | `eksperymenty/<przebieg>.czesc.csv` | budynek | gotowe wiersze świadka w trakcie przebiegu; służy do wznowienia i znika po zapisaniu wyniku |
 | `…__bilans.csv` | kwadrat po rundzie | `kod`, `ludnosc`, `szacunek` (suma szacunków, bez skalowania), `iloraz`, `flaga`, `runda` (stan po tylu rundach, 0: przed pętlą) |
 | `…__dialog.csv` | zdarzenie rozmowy | `runda`, `rodzaj` (`kwadrat`, `pytanie`, `nowa_zabudowa`), `kod`, `diagnoza`, `uzasadnienie`, `budynek`, `atrybut`, `pytanie`, `odpowiedz`, `zmiana`, `mieszkancy_przed`, `_po` |
-| `eksperymenty.sqlite` | wywołanie modelu | `rola`, `prompt`, `odpowiedz`, tokeny, koszt, czas |
+| `eksperymenty.sqlite` | wywołanie modelu | `rola`, `prompt`, `odpowiedz`, `stop`, tokeny, koszt, czas, `rozumowanie` (myślenie modelu), `narzedzia` (zapytania szperacza i znalezione strony) |
 
 ## Agenci
 
@@ -87,10 +87,10 @@ Wynik rubryki mnożą `udzial_mieszkalny` i `gestosc` od świadka (1 to typowy b
 | `karta.py` | `Karta`, kolory obrysów |
 | `llm.py` | `Klient`: Anthropic albo vLLM, pamięć odpowiedzi, `PROBY` (ponowienia), `CENY`, `ROWNOLEGLE` (zmienna środowiskowa) |
 | `swiadkowie.py` | prompt i schemat świadka, `TYPY`, zakres `GESTOSC`, `dopytaj_swiadka` |
-| `estymatory.py` | `ze_wzoru`, `z_rekordu`, `klasa`, rubryka (`OSOBY_NA_DOM`, `M2_NA_OSOBE`), `PROG_PEWNOSCI`, baseline'y: tu dopisujesz nowy (funkcja karta → liczba) |
+| `estymatory.py` | `ze_wzoru`, `z_rekordu` (też baseline), `klasa`, rubryka (`OSOBY_NA_DOM`, `M2_NA_OSOBE`), `PROG_PEWNOSCI`, baseline'y: tu dopisujesz nowy (funkcja karta → liczba) |
 | `statystyka.py` | NSP 2021, kwadraty i udziały budynków w kwadratach |
 | `petla.py` | `bilans`, `sprzeczny`, `wazne_pytania`, `uzgodnij`, prompt agenta; `PROG_ILORAZU` 1,5, `MIN_OSOB` 25, `RUNDY` 2, `MAX_PYTAN` 20, `PACZKA` 25 kwadratów i `PACZKA_SPRZECZNYCH` 50 budynków na wywołanie agenta |
-| `szperacz.py` | `grupy` segmentów (stykające się, ta sama funkcja), wybór budynków (tylko z własnym punktem adresowym), prompt szperacza, `z_sieci`; `ZAWSZE` (funkcje sprawdzane zawsze), `NA_ARKUSZ` 4 budynki na arkusz, `MAX_WYSZUKAN` 2 |
+| `szperacz.py` | `grupy` segmentów (stykające się, ta sama funkcja), wybór budynków (tylko z własnym punktem adresowym), prompt szperacza, `z_sieci`, `podzial` liczby między segmenty według szacunku wzoru; `ROWNOLEGLE` 8 szperaczy naraz; `ZAWSZE` (funkcje sprawdzane zawsze), `NA_ARKUSZ` 4 budynki na arkusz, `MAX_WYSZUKAN` 2 |
 | `eksperyment.py` | `Konfiguracja` (pola TOML: `estymator`, `model`, `model_szperacza`, `szukaj`, `arkusze`), baseline `objetosc_bdot`, wynik zapasowy i wznawianie z `.czesc.csv` |
 | `ewaluacja.py` | ocena na rejonach SRLM: poziom, Spearman, WAPE, rejony z największym rozjazdem; `POKRYCIE` 0,95 |
 | `srlm.py` | rejony SRLM, udziały budynków w rejonach, `pokrycie` powierzchni mieszkalnej |

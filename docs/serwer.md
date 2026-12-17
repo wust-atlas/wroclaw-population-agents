@@ -1,104 +1,227 @@
 # Cały Wrocław na serwerze z Qwen3.8-27B
 
 Instrukcja krok po kroku dla przebiegu `eksperymenty/wroclaw_qwen.toml`: 826 arkuszy ortofotomapy skośnej, ok. 70 tys. budynków
-z BDOT10k (51 tys. mieszkalnych), ocena na 375 rejonach SRLM. Na laptopie da się zrobić krok 1 i sprawdzić kod; reszta wymaga serwera.
+z BDOT10k (51 tys. mieszkalnych), ocena na 375 rejonach SRLM. Kolejność: próba na 3 arkuszach, cały Wrocław, ablacje, ocena.
+Wszystko idzie przez `docker compose` (plik `docker-compose.yml` w katalogu repozytorium), a polecenia uruchamiamy przez SSH.
+
+## Kto co uruchamia
+
+Serwer z GPU ma prowadzący. Nasz `docker compose` stawia na nim dwa kontenery: `vllm` (Qwen3.8-27B przez API zgodne z OpenAI)
+i `eksperyment` (nasz potok). Potok musi działać tam, gdzie leżą arkusze ortofotomapy: czyta je z dysku, wycina zdjęcia
+budynków i wysyła do modelu tylko te wycinki. Jeśli prowadzący wystawia model sam, nie uruchamiamy `vllm`, a jego adres
+wpisujemy w `LOKALNY_URL` w `.env`.
+
+Do ustalenia z prowadzącym:
+
+- jakie GPU (BF16 potrzebuje karty 80 GB; na mniejszej `Qwen/Qwen3.8-27B-FP8`, krok 4),
+- czy serwer ma ok. 360 GB wolnego miejsca, Dockera z NVIDIA Container Toolkit i dostęp do internetu,
+- ile czasu możemy zajmować GPU (szacunek dla całego miasta daje próba, krok 5).
 
 ## Co gdzie pracuje
 
-- **GPU** obsługuje model. vLLM wystawia Qwen3.8-27B jako serwer zgodny z API OpenAI, a nasz kod wysyła do niego zapytania
-  (`src/agenci/llm.py`, każdy model spoza `claude-*`). Czas przebiegu zależy prawie wyłącznie od GPU.
-- **CPU i RAM** obsługują potok: wczytanie budynków, wycinki ze zdjęć, rubryka, pętla. 768 GB RAM to ogromny zapas; potok
-  zajmuje kilka do kilkunastu GB.
-- **Dysk:** ok. 280 GB na arkusze (3304 pliki po ok. 85 MB), kilka GB na kafle LiDAR-u i punktów adresowych OSM, reszta danych poniżej 1 GB.
-  Wolne miejsce sprawdź poleceniem `df -h` przed pobieraniem.
+- **GPU** obsługuje model. Czas przebiegu zależy prawie wyłącznie od GPU.
+- **CPU i RAM** obsługują potok: wczytanie budynków, wycinki ze zdjęć, rubryka, pętla. Potok zajmuje kilka do kilkunastu GB RAM.
+- **Internet** jest potrzebny do pobrania arkuszy (GUGiK), kafli LiDAR-u (WCS GUGiK), punktów adresowych (Overpass OSM), wag
+  modelu (Hugging Face) oraz dla szperacza, który szuka w sieci przez API Claude (Haiku).
+- **Dysk:** zmierzone rozmiary są w tabeli. Wolne miejsce sprawdź poleceniem `df -h` przed pobieraniem.
 
-## 1. Kod i dane, które nie pobierają się same
+| Dane | Pliki | Razem | Skąd |
+| --- | --- | --- | --- |
+| Arkusze ortofotomapy (826 godeł × 4 kierunki, nalot 2025) | 3304 | 247 GB | pobiera potok (krok 2) |
+| LiDAR: NMPT i NMT, kafle 1 km z budynkami | 280 + 280 | 4 GB | pobiera potok (krok 3) |
+| Punkty adresowe OSM, kafle 2 km | 109 | 34 MB | pobiera potok (krok 3) |
+| BDOT10k, NSP 2021, SRLM | 10 | 162 MB | paczka z laptopa (krok 1) |
+| Obraz Dockera potoku | | ok. 1,5 GB | `docker compose build` |
+| Wagi Qwen3.8-27B w BF16 (27 mld parametrów × 2 B) | | 54 GB | wolumen `hf-cache` vLLM |
+| Wyniki i log modelu (rozumowanie, prompty) | | kilka GB | `wyniki/` |
+
+## 0. Kod, Docker i plik .env
 
 ```bash
-git clone <repo> && cd ortofotomapa
-uv sync                       # środowisko Pythona z pyproject.toml
+git clone <repo> && cd ortofotomapa && git checkout <gałąź albo commit przebiegu>
+docker run --rm --gpus all ubuntu nvidia-smi        # Docker widzi GPU
+mkdir -p data wyniki                                # przed pierwszym `docker compose run`, inaczej Docker założy je jako root
+docker compose build                                # obraz potoku
+docker compose run --rm --entrypoint pytest eksperyment   # testy w kontenerze
+cat > .env <<EOF
+UID=$(id -u)
+GID=$(id -g)
+ANTHROPIC_API_KEY=...
+ROWNOLEGLE=32
+EOF
 ```
 
-Z laptopa skopiuj na serwer (np. `rsync -av data/ serwer:ortofotomapa/data/`) trzy rzeczy, które pobiera się ręcznie (README, sekcja
-„Instalacja i dane”):
+`.env` czyta `docker compose`: z `UID` i `GID` pliki w `wyniki/` należą do nas, a nie do roota. `ANTHROPIC_API_KEY` jest
+potrzebny tylko szperaczowi (Haiku z wyszukiwarką, ok. 80 USD na całe miasto); konto musi mieć środki. `ROWNOLEGLE` to liczba
+zapytań do vLLM naraz: vLLM łączy je w paczki, więc więcej znaczy szybciej, do granicy pamięci GPU. Szperacze idą osobno,
+najwyżej 8 naraz (`ROWNOLEGLE` w `szperacz.py`). Pliku `.env` nie ma w gicie.
+
+Każde długie polecenie uruchamiaj w `tmux` (sesja przetrwa rozłączenie SSH; wyjście: Ctrl-b d, powrót: `tmux a -t nazwa`)
+i z `tee`, bo `docker compose run --rm` usuwa kontener razem z jego logiem. `-T` wyłącza terminal, więc `tee` dostaje czysty tekst.
+
+## 1. Dane, które nie pobierają się same
+
+Trzy rzeczy pobiera się ręcznie (README, sekcja „Instalacja i dane”), więc przekazujemy je w paczce zip (56 MB) do rozpakowania
+w `data/`:
 
 ```text
-data/0264_powiat_m.Wrocław/BDOT10K/...OT_BUBD_A.xml   BDOT10k
-data/populacja/Grid_125_{1,2}.xlsx                     NSP 2021, kwadraty 125 m
-data/SRLM/SRLM_Wroclaw_20221231.*                      SRLM, tylko do oceny
+data/0264_powiat_m.Wrocław/BDOT10K/PL.PZGiK.337.0264__OT_BUBD_A.xml   BDOT10k, budynki całego Wrocławia
+data/populacja/Grid_125_{1,2}.xlsx                                     NSP 2021, kwadraty 125 m, cała Polska
+data/SRLM/SRLM_Wroclaw_20221231.*                                      SRLM, tylko do oceny
 ```
 
-Folder `data/kafle/` też można skopiować: to już pobrane kafle punktów adresowych OSM i LiDAR-u.
-
-## 2. Arkusze ortofotomapy (ok. 280 GB)
+## 2. Arkusze ortofotomapy (247 GB)
 
 ```bash
-tmux new -s pobieranie                                   # sesja przetrwa rozłączenie SSH; wyjście: Ctrl-b d, powrót: tmux a -t pobieranie
-uv run python -m ortofoto.pobierz --srlm --tylko-lista   # ile arkuszy i ile GB
-uv run python -m ortofoto.pobierz --srlm                 # pobieranie, 4 pliki naraz
+tmux new -s pobieranie
+docker compose run --rm -T eksperyment ortofoto.pobierz --srlm --tylko-lista   # ile plików, bez pobierania
+docker compose run --rm -T eksperyment ortofoto.pobierz --srlm 2>&1 | tee wyniki/pobieranie.log
 ```
 
-Przerwane pobieranie wznawia to samo polecenie: gotowe pliki są pomijane, niedokończone mają końcówkę `.czesc`
-(można je usunąć). Skorowidz arkuszy zapisuje się w `data/skorowidz_ukosne.gpkg`.
+`--srlm` bierze wszystkie arkusze, które przecinają rejony SRLM, z najnowszego nalotu, 4 pliki naraz. Przerwane pobieranie
+wznawia to samo polecenie: gotowe pliki są pomijane, niedokończone mają końcówkę `.czesc`. Skorowidz arkuszy zapisuje się
+w `data/skorowidz_ukosne.gpkg`. Próba z kroku 5 potrzebuje tylko trzech arkuszy, więc może ruszyć w trakcie pobierania:
+
+```bash
+docker compose run --rm -T eksperyment ortofoto.pobierz 6.148.12.04.2 6.148.12.04.4 6.148.12.05.1
+```
 
 ## 3. Budynki, LiDAR i adresy, zanim ruszy model
 
+Po pobraniu wszystkich arkuszy:
+
 ```bash
-uv run python -c "from ortofoto.budynki import wczytaj_budynki; b = wczytaj_budynki(); print(len(b), b.zrodlo_h.value_counts())"
+docker compose run --rm -T --entrypoint python eksperyment -c \
+  "from ortofoto.budynki import wczytaj_budynki; b = wczytaj_budynki(); print(len(b), b.zrodlo_h.value_counts())"
 ```
 
-Za pierwszym razem pobiera ok. 330 kafli LiDAR-u (WCS GUGiK) i ok. 100 kafli punktów adresowych OSM (Overpass) do `data/kafle/`; to może trwać
-1–3 godziny. Overpass bywa przeciążony: kod ponawia zapytania, a jeśli mimo to padnie, uruchom polecenie jeszcze raz (gotowe kafle
-zostają). Robimy to osobno, żeby GPU nie czekało na pobieranie.
+Za pierwszym razem pobiera do `data/kafle/` 280 par kafli LiDAR-u i 109 kafli punktów adresowych OSM; to może trwać 1–3 godziny.
+Overpass bywa przeciążony: kod ponawia zapytania, a jeśli mimo to padnie, uruchom polecenie jeszcze raz (gotowe kafle zostają).
+Robimy to osobno, żeby GPU nie czekało na pobieranie.
 
 ## 4. Serwer modelu (vLLM)
 
-Polecenie z oficjalnego przepisu vLLM dla Qwen3.8-27B (vLLM 0.17 lub nowszy); sprawdź przepis przed uruchomieniem, bo flagi się zmieniają:
-
 ```bash
-tmux new -s vllm
-vllm serve Qwen/Qwen3.8-27B --reasoning-parser qwen3 --mm-encoder-tp-mode data --max-model-len 131072
+docker compose --profile gpu up -d vllm      # pierwszy start pobiera wagi (54 GB) do wolumenu hf-cache
+docker compose logs -f vllm                  # czekamy na "Application startup complete"
+curl -s http://localhost:8000/v1/models      # zwraca nazwę modelu
 ```
 
-- Wagi BF16 zajmują ok. 55 GB pamięci GPU; na mniejszej karcie użyj `Qwen/Qwen3.8-27B-FP8`, a w konfiguracji przebiegu wpisz tę
-  samą nazwę w polu `model`. Przy kilku GPU dodaj `--tensor-parallel-size <liczba kart>`.
-- `--reasoning-parser qwen3` jest potrzebny: bez niego rozumowanie modelu trafia do odpowiedzi i JSON się nie parsuje.
-- Poziom rozumowania ustawia `EFFORT` w `llm.py` (`medium`; Qwen zna też `low` i `xhigh`).
-- Działa, gdy `curl http://localhost:8000/v1/models` zwraca nazwę modelu.
+Ustawienia są w `docker-compose.yml` i pochodzą z przepisu vLLM dla Qwen3.8 (obraz `vllm/vllm-openai:qwen38`, vLLM 0.17 lub nowszy):
 
-## 5. Próba na trzech arkuszach i porównanie z Haiku
+- `--reasoning-parser qwen3`: rozumowanie modelu trafia do osobnego pola, a nie do JSON-a odpowiedzi. Potok zapisuje je
+  w kolumnie `rozumowanie` logu.
+- `--max-model-len 131072`: bilansujący w pętli wysyła do ok. 100 tys. tokenów i dostaje do 16 tys. (`MAX_TOKENS` w `llm.py`).
+  Przy mniejszej wartości vLLM odrzuca zapytania, a w logu pojawia się `stop` = `odrzucone: ...`.
+- `--limit-mm-per-prompt {"image":8}`: świadek wysyła do 8 zdjęć (do 4 widoków i do 4 fasad, JPEG do 768 px).
+- Na karcie mniejszej niż 80 GB: `VLLM_MODEL=Qwen/Qwen3.8-27B-FP8` w `.env` i ta sama nazwa w polu `model` wszystkich plików
+  `eksperymenty/*qwen*.toml`. Przy kilku GPU: `VLLM_TP=<liczba kart>`.
+
+Potok wysyła zapytania funkcją `_wyslij_lokalnie` w `src/agenci/llm.py`: `chat.completions`, zdjęcia jako data URL w base64,
+odpowiedź ograniczona schematem JSON, poziom rozumowania w `chat_template_kwargs` (`EFFORT`, domyślnie `medium`).
+
+## 5. Próba na trzech arkuszach
+
+Najpierw zapisujemy, na czym liczymy (bez tego nie odtworzymy przebiegu):
 
 ```bash
-export LOKALNY_URL=http://localhost:8000/v1   # adres serwera vLLM (to jest domyślna wartość)
-export ROWNOLEGLE=32                          # tyle zapytań naraz; vLLM łączy je w paczki, więc więcej = szybciej, do granicy pamięci GPU
-uv run python -m agenci.eksperyment eksperymenty/arkusze_qwen.toml   # 680 budynków; szperacz na Haiku potrzebuje ANTHROPIC_API_KEY
+mkdir -p wyniki/meta
+git rev-parse HEAD > wyniki/meta/commit.txt
+docker compose config --no-interpolate > wyniki/meta/compose.yml     # bez interpolacji, żeby klucz API nie trafił do pliku
+docker compose --profile gpu images > wyniki/meta/obrazy.txt
+curl -s http://localhost:8000/version > wyniki/meta/vllm_wersja.json
+curl -s http://localhost:8000/v1/models > wyniki/meta/vllm_modele.json
+nvidia-smi > wyniki/meta/gpu.txt
 ```
 
-Wynik porównaj z `wyniki/eksperymenty/arkusze_haiku.csv` (te same budynki, ten sam prompt). Sprawdź, że kolumna `zapasowy` jest prawie pusta, a `typ`, `udzial_mieszkalny` i `gestosc` mają sens (mediany obu mnożników blisko 1). Z logu w
-`wyniki/eksperymenty.sqlite` (tabela `wywolania`, kolumny `czas_s`, `tokeny_wy`) wyjdzie, ile trwa jedno wywołanie. Czas całego
-miasta to w przybliżeniu 70 tys. wywołań świadka razy średni czas wywołania podzielony przez `ROWNOLEGLE`, plus pętla.
+Potem próba, ok. 680 budynków:
+
+```bash
+tmux new -s proba
+docker compose run --rm -T eksperyment agenci.eksperyment eksperymenty/arkusze_qwen.toml 2>&1 | tee wyniki/arkusze_qwen.log
+docker compose run --rm -T eksperyment agenci.kontrola arkusze_qwen
+```
+
+`agenci.kontrola` wypisuje stan przebiegu. Próba jest udana, gdy:
+
+- **wynik zapasowy** jest bliski 0; przy wielu sprawdź „najczęstsze błędy” i „powody zakończenia bez odpowiedzi”,
+- **odrzucone** = 0 we wszystkich rolach, zwłaszcza `bilansujacy` (najdłuższy prompt; polski tekst w tokenizerze Qwena bywa
+  dłuższy niż w Haiku, na którym dobrano `PACZKA` w `petla.py`),
+- **z_rozumowaniem** ≈ liczba wywołań Qwena, a **ze_sladem** ≈ liczba wywołań szperacza: log do analizy jakościowej się zapisuje,
+- **typy i mnożniki mają sens:** rozkład typów podobny do `arkusze_haiku`, mediany udziału i gęstości blisko 1,
+- **szperacz** znalazł liczbę dla akademików (w próbie na Haiku m.in. Dwudziestolatka 802, Labirynt 336, Kredka 503),
+- **przepustowość:** ostatnia linia podaje budynki na godzinę i szacunek dla całego miasta. Ten czas ustalamy z prowadzącym.
+
+Wynik porównaj z `wyniki/eksperymenty/arkusze_haiku.csv` (te same budynki, ten sam prompt). Na tych trzech rejonach SRLM niczego
+nie stroimy: ocena na SRLM jest raz, na końcu.
 
 ## 6. Cały Wrocław
 
+Przed startem: wszystkie arkusze są na dysku (lista arkuszy wczytuje się raz, przy starcie przebiegu).
+
 ```bash
+ls data/*.tif | wc -l              # 3304
+ls data/*.czesc 2>/dev/null | wc -l   # 0
 tmux new -s wroclaw
-export ROWNOLEGLE=32 ANTHROPIC_API_KEY=...    # klucz tylko dla szperacza na Haiku; bez niego ustaw szukaj = false w TOML
-uv run python -m agenci.eksperyment eksperymenty/wroclaw_objetosc_bdot.toml   # baseline, kilka minut, bez modelu
-uv run python -m agenci.eksperyment eksperymenty/wroclaw_qwen.toml 2>&1 | tee wyniki/wroclaw_qwen.log
+docker compose run --rm -T eksperyment agenci.eksperyment eksperymenty/wroclaw_qwen.toml 2>&1 | tee -a wyniki/wroclaw_qwen.log
+docker compose run --rm -T eksperyment agenci.kontrola wroclaw_qwen | tee wyniki/meta/kontrola_wroclaw_qwen.txt
 ```
 
 - Co 500 budynków przebieg wypisuje postęp.
 - **Wznawianie:** każdy gotowy budynek trafia od razu do `wyniki/eksperymenty/wroclaw_qwen.czesc.csv`, a każda odpowiedź modelu
-  do `wyniki/eksperymenty.sqlite`. Po awarii uruchom to samo polecenie: budynki z pliku `.czesc.csv` są pomijane bez wycinania
-  zdjęć, a model dostanie tylko brakujące. Nie zmieniaj w tym czasie promptów ani kodu wycinków; po takiej zmianie usuń
-  `.czesc.csv`, bo jego wiersze pochodzą ze starego promptu.
+  do `wyniki/eksperymenty.sqlite`. Po awarii (restart serwera, vLLM, rozłączenie) uruchom to samo polecenie: budynki z pliku
+  `.czesc.csv` są pomijane, a pętla i szperacz dostają te same prompty, więc ich odpowiedzi przychodzą z pamięci.
+- **W trakcie przebiegu nie zmieniaj kodu, promptów ani modelu.** Po takiej zmianie usuń `.czesc.csv`, bo jego wiersze pochodzą
+  ze starego promptu.
 - Budynek, dla którego model nie da poprawnej odpowiedzi po 5 próbach, dostaje wynik z samej rubryki i rekordu (`zapasowy`).
+  Gdy vLLM był przez chwilę niedostępny, takich budynków jest dużo: uruchom przebieg jeszcze raz, a model dostanie tylko je.
+- Grupa budynków, przy której szperacz dostał błąd API, ma `znalezione = brak` i błąd w `cytat`; powtórka przebiegu spróbuje znowu.
 - Wynik: `wyniki/eksperymenty/wroclaw_qwen.csv` (jeden wiersz na budynek) oraz `__dialog.csv` i `__bilans.csv` z pętli.
 
-## 7. Ocena
+## 7. Ablacje
+
+Każda odpowiedź modelu zostaje w `wyniki/eksperymenty.sqlite` pod kluczem z modelu, `EFFORT`, promptu i zdjęć, a identyczne
+zapytanie nie idzie drugi raz do modelu. Dlatego po kroku 6 ablacje prawie nie zajmują GPU:
 
 ```bash
-uv run python -m agenci.ewaluacja   # rejony SRLM: poziom, Spearman, WAPE, rejony z największym rozjazdem; baseline i sam NSP dla porównania
+docker compose run --rm -T eksperyment agenci.eksperyment eksperymenty/wroclaw_objetosc_bdot.toml 2>&1 | tee wyniki/wroclaw_objetosc_bdot.log
+docker compose run --rm -T eksperyment agenci.eksperyment eksperymenty/wroclaw_z_rekordu.toml 2>&1 | tee wyniki/wroclaw_z_rekordu.log
+docker compose run --rm -T eksperyment agenci.eksperyment eksperymenty/wroclaw_qwen_szperacz.toml 2>&1 | tee wyniki/wroclaw_qwen_szperacz.log
 ```
 
-SRLM nie wchodzi do żadnego promptu ani do pętli; oglądamy go tylko tutaj, raz, na końcu.
+| Wariant | Skąd wynik | Kolumna |
+| --- | --- | --- |
+| Baseline: objętość | `wroclaw_objetosc_bdot` (bez modelu) | `objetosc_m3`, ludność NSP rozłożona wg objętości |
+| Wzór z rekordu | `wroclaw_z_rekordu` (bez modelu) | `mieszkancy` |
+| Świadek | `wroclaw_qwen` | `mieszkancy_r0` |
+| Świadek i pętla | `wroclaw_qwen` | `mieszkancy_wzor` |
+| Świadek i szperacz | `wroclaw_qwen_szperacz` (świadek z pamięci, nowe są tylko zapytania szperacza o inne budynki) | `mieszkancy` |
+| Pełny system | `wroclaw_qwen` | `mieszkancy` |
+
+Ablacja po modelu albo po `EFFORT` byłaby pełnym nowym przebiegiem (`EFFORT` jest stałą w `llm.py`). Uruchamiaj przebiegi
+po kolei, nie równolegle: wszystkie piszą do jednej bazy SQLite.
+
+## 8. Ocena
+
+```bash
+docker compose run --rm -T eksperyment agenci.ewaluacja | tee wyniki/meta/ewaluacja.txt
+```
+
+Jedna tabela dla wszystkich przebiegów i etapów z tabeli wyżej: poziom, Spearman, WAPE na rejonach SRLM, sam NSP dla porównania,
+a pod nią rejony z największym rozjazdem w obie strony. SRLM nie wchodzi do żadnego promptu ani do pętli; oglądamy go tylko tutaj.
+
+## 9. Co zabrać z serwera
+
+Zanim zwolnimy serwer albo usuniemy arkusze:
+
+- `wyniki/` w całości: CSV przebiegów, `eksperymenty.sqlite` (prompty, odpowiedzi, rozumowanie, zapytania szperacza, czasy),
+  logi i `wyniki/meta/`. Bazę kopiujemy po zakończeniu przebiegów, gdy nic do niej nie pisze.
+- `data/kafle/` (4 GB): wysokości z LiDAR-u i adresy, żeby wyniki dało się analizować na laptopie bez ponownego pobierania.
+- **Wycinki zdjęć**, jeśli będą potrzebne do analizy albo na stronę (`docs/strona.md`). W logu obrazy są tylko jako skrót,
+  a odtworzyć je można wyłącznie z arkuszy, które leżą na serwerze. 8 obrazów po ok. 40 KB na budynek mieszkalny to ok. 16 GB
+  dla całego miasta.
+
+```bash
+rsync -av serwer:ortofotomapa/wyniki/ wyniki_serwer/
+rsync -av serwer:ortofotomapa/data/kafle/ data/kafle/
+```

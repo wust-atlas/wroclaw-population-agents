@@ -1,0 +1,7 @@
+# Ablacja na 3 arkuszach: świadek i szperacz bez pętli. Odpowiedzi świadka przychodzą z pamięci przebiegu arkusze_qwen.
+opis = "3 arkusze: świadek i szperacz bez pętli; Qwen3.8-27B, szperacz Haiku 5.5"
+estymator = "wzor"
+szukaj = true
+model = "Qwen/Qwen3.8-27B"
+model_szperacza = "claude-haiku-5-5"
+arkusze = ["6.148.12.04.2", "6.148.12.04.4", "6.148.12.05.1"]

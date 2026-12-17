@@ -1,20 +1,21 @@
-# Przykłady:
-#   docker compose run --rm eksperyment agenci.eksperyment eksperymenty/arkusze_haiku.toml --na-sucho
-#   docker compose run --rm eksperyment agenci.eksperyment eksperymenty/arkusze_haiku.toml
-#   docker compose run --rm eksperyment agenci.ewaluacja
-#   docker compose run --rm eksperyment ortofoto.pobierz 6.148.12.04.2
+# Przebieg na serwerze krok po kroku: docs/serwer.md. Najczęstsze polecenia:
+#   docker compose --profile gpu up -d vllm                                                  # serwer modelu, w tle
+#   docker compose run --rm eksperyment agenci.eksperyment eksperymenty/arkusze_qwen.toml    # próba na 3 arkuszach
+#   docker compose run --rm eksperyment agenci.ewaluacja                                     # ocena na SRLM
+#   docker compose run --rm eksperyment ortofoto.pobierz --srlm                              # arkusze całego Wrocławia
 #   docker compose run --rm --entrypoint pytest eksperyment
-#   docker compose --profile gpu up -d vllm   # lokalny Qwen; potem eksperymenty z `model = "Qwen/Qwen3.8-27B"`
+# UID i GID w pliku .env (docs/serwer.md, krok 0), żeby wyniki na dysku należały do użytkownika, a nie do roota.
 services:
   eksperyment:
     build: .
     image: wroclaw-population-agents
-    network_mode: host
+    network_mode: host  # vLLM jest na localhost:8000
     environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_KEY:-${ANTHROPIC_API_KEY:-}}
-      ROWNOLEGLE: ${ROWNOLEGLE:-4}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_KEY:-${ANTHROPIC_API_KEY:-}}  # tylko dla szperacza na Haiku
+      ROWNOLEGLE: ${ROWNOLEGLE:-32}  # zapytania do vLLM naraz; vLLM łączy je w paczki
       LOKALNY_URL: ${LOKALNY_URL:-http://localhost:8000/v1}
       LOKALNY_KLUCZ: ${LOKALNY_KLUCZ:-brak}
+      HOME: /tmp  # użytkownik z UID nie ma w obrazie katalogu domowego
     volumes:
       - ./data:/app/data
       - ./wyniki:/app/wyniki
@@ -23,8 +24,19 @@ services:
 
   vllm:
     profiles: ["gpu"]
-    image: vllm/vllm-openai:latest
-    command: ["--model", "${VLLM_MODEL:-Qwen/Qwen3.8-27B}", "--max-model-len", "${VLLM_MAX_LEN:-16384}"]
+    image: vllm/vllm-openai:qwen38  # obraz z przepisu vLLM dla Qwen3.8 (vLLM >= 0.17)
+    restart: unless-stopped
+    # Nazwa modelu (VLLM_MODEL) musi być taka sama jak pole `model` w TOML przebiegu, np. Qwen/Qwen3.8-27B-FP8 na mniejszej karcie.
+    # --reasoning-parser: rozumowanie trafia do osobnego pola, a nie do JSON-a odpowiedzi.
+    # --max-model-len: bilansujący wysyła do ok. 100 tys. tokenów i dostaje do 16 tys. (MAX_TOKENS w llm.py).
+    # --limit-mm-per-prompt: świadek wysyła do 8 zdjęć (4 widoki i 4 fasady).
+    command:
+      - --model=${VLLM_MODEL:-Qwen/Qwen3.8-27B}
+      - --tensor-parallel-size=${VLLM_TP:-1}
+      - --reasoning-parser=qwen3
+      - --mm-encoder-tp-mode=data
+      - --max-model-len=131072
+      - --limit-mm-per-prompt={"image":8}
     ports:
       - "8000:8000"
     ipc: host

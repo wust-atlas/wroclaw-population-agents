@@ -5,7 +5,7 @@ objetosc_bdot - baseline bez modelu: powierzchnia zabudowy × wysokość (wynik 
 ze_wzoru      - obserwacje świadka × rubryka:
                 dom:                     mieszkańcy = OSOBY_NA_DOM × udział mieszkalny × gęstość
                 wielorodzinny, zbiorowy: mieszkańcy = powierzchnia zabudowy × kondygnacje × udział mieszkalny × gęstość / M2_NA_OSOBE[klasa]
-z_rekordu     - ta sama rubryka z klasą z BDOT10k i oboma mnożnikami równymi 1; wynik zapasowy, gdy świadek nie odpowie
+z_rekordu     - ta sama rubryka z klasą z BDOT10k i oboma mnożnikami równymi 1: baseline bez zdjęć i wynik zapasowy, gdy świadek nie odpowie
 
 W domach jednorodzinnych liczba mieszkańców słabo zależy od powierzchni, więc liczymy osoby na budynek (Pirowski
 i Bartos 2018). Kondygnacje są z BDOT10k (mają je wszystkie budynki mieszkalne), a gdy ich brak, z wysokości z LiDAR-u.

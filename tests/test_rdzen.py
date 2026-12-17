@@ -1,4 +1,4 @@
-"""Trzy reguły, których złamanie po cichu psuje wyniki: wzór, flaga rozjazdu i odcięcie świadka od liczb ze spisu."""
+"""Reguły, których złamanie po cichu psuje wyniki: wzór, flaga rozjazdu, odcięcie świadka od liczb ze spisu i podział liczby szperacza."""
 
 from dataclasses import replace
 
@@ -7,7 +7,10 @@ import pandas as pd
 from agenci.estymatory import z_rekordu, ze_wzoru
 from agenci.karta import Karta
 from agenci.petla import bilans, wazne_pytania
-from agenci.szperacz import z_sieci
+import geopandas as gpd
+from shapely.geometry import box
+
+from agenci.szperacz import podzial, z_sieci
 
 KARTA = Karta(id="a", pow_zabudowy_m2=100.0, h_m=12.0, zrodlo_h="z kondygnacji", kondygnacje=4.0, funkcja="budynek wielorodzinny",
               funkcje="budynek wielorodzinny", kategoria="eksploatowany", mieszkalny_bdot=True)
@@ -81,3 +84,10 @@ def test_paczki_dziela_kwadraty_i_sprzeczne():
     p = _paczki(kody, sprz)
     assert [len(k) for k, _ in p] == [PACZKA, 1, 0] and [len(s) for _, s in p] == [0, PACZKA_SPRZECZNYCH, 1]
     assert _paczki([], []) == []
+
+
+def test_liczba_szperacza_idzie_do_segmentow_wedlug_wzoru():
+    b = gpd.GeoDataFrame({"kondygnacje": [8.0, 2.0]}, geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10)], index=["wiezowiec", "pawilon"])
+    wzor = pd.Series({"wiezowiec": 378.0, "pawilon": 0.0})  # świadek: pawilon to usługi
+    assert podzial(802, wzor, b).to_dict() == {"wiezowiec": 802.0, "pawilon": 0.0}
+    assert podzial(802, wzor * 0, b).to_dict() == {"wiezowiec": 641.6, "pawilon": 160.4}  # wzór daje 0: według powierzchni brutto

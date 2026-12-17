@@ -4,9 +4,13 @@ Model `claude-*` idzie do API Anthropic (klucz w ANTHROPIC_API_KEY). Każdy inny
 serwera zgodnego z API OpenAI pod adresem LOKALNY_URL (domyślnie vLLM na http://localhost:8000/v1); odpowiedź jest
 ograniczona schematem JSON, a koszt to 0 USD.
 
-Każde wywołanie (prompt, odpowiedź, tokeny, koszt) trafia do tabeli `wywolania`. Identyczne zapytanie nie idzie drugi raz
-do API, więc powtórka przebiegu jest darmowa, o ile prompty i obrazy się nie zmieniły. Wywołanie bez poprawnego JSON-a (odmowa,
+Każde wywołanie (prompt, odpowiedź, tokeny, koszt, czas) trafia do tabeli `wywolania`, razem z rozumowaniem modelu
+(`rozumowanie`: tekst myślenia Qwena albo Claude'a, jeśli serwer go zwraca) i śladem wyszukiwarki (`narzedzia`: JSON z
+zapytaniami szperacza i adresami znalezionych stron). To materiał do analizy jakościowej; do pamięci odpowiedzi nie wchodzi.
+Identyczne zapytanie nie idzie drugi raz do API, więc powtórka przebiegu jest darmowa, o ile prompty i obrazy się nie zmieniły. Wywołanie bez poprawnego JSON-a (odmowa,
 limit tokenów, zepsuty JSON) zostaje w logu, ale nie w pamięci: klient ponawia je do PROBY razy, a powtórka przebiegu znowu.
+Zapytanie, które serwer odrzuca jako błędne (np. za długie dla --max-model-len), trafia do logu ze `stop` = `odrzucone: ...`
+i daje brak odpowiedzi bez ponawiania.
 
 Tryb na sucho nie łączy się z API i niczego nie zapisuje: zwraca odpowiedź zgodną ze schematem i szacuje koszt z rozmiaru
 promptu. Służy do sprawdzenia, czy kod działa, i do wyceny przebiegu przed uruchomieniem.
@@ -105,7 +109,12 @@ class Klient:
             self.db.execute("""CREATE TABLE IF NOT EXISTS wywolania (
                 id INTEGER PRIMARY KEY, klucz TEXT, czas TEXT DEFAULT CURRENT_TIMESTAMP,
                 eksperyment TEXT, budynek TEXT, rola TEXT, model TEXT, model_odpowiedzi TEXT,
-                system TEXT, prompt TEXT, odpowiedz TEXT, stop TEXT, tokeny_we INTEGER, tokeny_wy INTEGER, koszt_usd REAL, czas_s REAL)""")
+                system TEXT, prompt TEXT, odpowiedz TEXT, stop TEXT, tokeny_we INTEGER, tokeny_wy INTEGER, koszt_usd REAL, czas_s REAL,
+                rozumowanie TEXT, narzedzia TEXT)""")
+            kolumny = {r[1] for r in self.db.execute("PRAGMA table_info(wywolania)")}
+            for kol in ("rozumowanie", "narzedzia"):  # baza sprzed tych kolumn
+                if kol not in kolumny:
+                    self.db.execute(f"ALTER TABLE wywolania ADD COLUMN {kol} TEXT")
             self.db.execute("CREATE INDEX IF NOT EXISTS wywolania_klucz ON wywolania (klucz)")
 
     def zapytaj(self, *, rola, system, tresc, schemat, budynek=None, wyszukiwan=0):
@@ -137,18 +146,23 @@ class Klient:
         suma = 0.0
         for _ in range(PROBY):  # model losuje, więc ponowione zapytanie zwykle daje poprawną odpowiedź
             start = time.perf_counter()
-            dane, we, wy, model_odp, stop, szukan = wyslij(system, tresc, schemat, wyszukiwan)
+            try:
+                dane, we, wy, model_odp, stop, szukan, rozumowanie, narzedzia = wyslij(system, tresc, schemat, wyszukiwan)
+            except (openai.BadRequestError, anthropic.BadRequestError) as e:  # ten sam prompt zostanie odrzucony znowu
+                dane, we, wy, model_odp, stop, szukan, rozumowanie, narzedzia = None, 0, 0, self.model, f"odrzucone: {e}"[:500], 0, None, None
             czas = time.perf_counter() - start
             cena_we, cena_wy = CENY.get(model_odp, CENY.get(self.model, (0.0, 0.0)))
             koszt = (we * cena_we + wy * cena_wy) / 1e6 + szukan * WYSZUKANIE_USD
             suma += koszt
             with self.blokada:
                 self.db.execute("""INSERT INTO wywolania (klucz, eksperyment, budynek, rola, model, model_odpowiedzi, system, prompt,
-                                   odpowiedz, stop, tokeny_we, tokeny_wy, koszt_usd, czas_s) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   odpowiedz, stop, tokeny_we, tokeny_wy, koszt_usd, czas_s, rozumowanie, narzedzia)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                                 (klucz, self.eksperyment, budynek, rola, self.model, model_odp, system, _do_logu(tresc),
-                                 json.dumps(dane, ensure_ascii=False) if dane is not None else None, stop, we, wy, koszt, czas))
+                                 json.dumps(dane, ensure_ascii=False) if dane is not None else None, stop, we, wy, koszt, czas,
+                                 rozumowanie, json.dumps(narzedzia, ensure_ascii=False) if narzedzia else None))
                 self.db.commit()
-            if dane is not None:
+            if dane is not None or str(stop).startswith("odrzucone"):
                 break
         return Odpowiedz(dane, suma, stop)
 
@@ -177,7 +191,12 @@ class Klient:
                 break
             zapytanie["messages"] = [{"role": "user", "content": tresc}, {"role": "assistant", "content": odp.content}]
         dane = _json([b.text for b in odp.content if b.type == "text"][-1]) if odp.stop_reason == "end_turn" else None
-        return dane, we, wy, odp.model, odp.stop_reason, szukan
+        bloki = [b for m in zapytanie["messages"][1:] for b in m["content"]] + list(odp.content)  # z przerwanych tur też
+        rozumowanie = "\n\n".join(b.thinking for b in bloki if b.type == "thinking" and b.thinking) or None
+        narzedzia = [{"zapytanie": b.input.get("query")} if b.type == "server_tool_use" else
+                     {"wyniki": [{"url": w.url, "tytul": w.title} for w in b.content] if isinstance(b.content, list) else str(b.content)}
+                     for b in bloki if b.type in ("server_tool_use", "web_search_tool_result")]
+        return dane, we, wy, odp.model, odp.stop_reason, szukan, rozumowanie, narzedzia
 
     def _wyslij_lokalnie(self, system, tresc, schemat, wyszukiwan=0):
         """To samo zapytanie do serwera zgodnego z API OpenAI (vLLM): obrazy jako data URL, odpowiedź ograniczona schematem."""
@@ -192,4 +211,5 @@ class Klient:
             extra_body={"chat_template_kwargs": {"reasoning_effort": EFFORT}})
         wybor = odp.choices[0]
         dane = _json(wybor.message.content) if wybor.finish_reason == "stop" and wybor.message.content else None
-        return dane, odp.usage.prompt_tokens, odp.usage.completion_tokens, odp.model, wybor.finish_reason, 0
+        rozumowanie = getattr(wybor.message, "reasoning_content", None) or getattr(wybor.message, "reasoning", None)  # zależy od wersji vLLM
+        return dane, odp.usage.prompt_tokens, odp.usage.completion_tokens, odp.model, wybor.finish_reason, 0, rozumowanie, None

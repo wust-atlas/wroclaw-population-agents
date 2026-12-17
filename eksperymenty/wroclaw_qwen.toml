@@ -1,5 +1,5 @@
 # Cały Wrocław (826 arkuszy z `python -m ortofoto.pobierz --srlm`) na Qwen3.8-27B przez vLLM: świadek, rubryka, pętla.
-# Szperacz potrzebuje wyszukiwarki z API Claude, więc idzie na Haiku (ok. 3300 budynków, kilkadziesiąt USD); szukaj = false go wyłącza.
+# Szperacz potrzebuje wyszukiwarki z API Claude, więc idzie na Haiku (ok. 3600 grup budynków, ok. 80 USD); szukaj = false go wyłącza.
 opis = "Wrocław: świadek, rubryka z literatury, pętla, szperacz na Haiku 5.5, Qwen3.8-27B"
 estymator = "petla"
 szukaj = true
