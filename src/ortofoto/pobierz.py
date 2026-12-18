@@ -4,7 +4,7 @@
     python -m ortofoto.pobierz --srlm                        # wszystkie arkusze przecinające rejony SRLM (cały Wrocław)
     python -m ortofoto.pobierz --srlm --tylko-lista          # ile arkuszy i ile GB, bez pobierania
 
-Przerwane pobieranie można wznowić tym samym poleceniem: gotowe pliki są pomijane, niedokończone mają końcówkę .czesc.
+Najpierw pobiera BDOT10k, NSP i SRLM (ortofoto.dane), jeśli ich nie ma. Przerwane pobieranie można wznowić tym samym poleceniem: gotowe pliki są pomijane, niedokończone mają końcówkę .czesc.
 """
 
 import argparse
@@ -19,6 +19,7 @@ import pandas as pd
 from pyproj import Transformer
 
 from ortofoto import DATA
+from ortofoto.dane import pobierz_dane
 
 SKOROWIDZ = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WFS/skorOrtoUkosne"
 WARSTWY = {"N": "Polnoc", "E": "Wschod", "S": "Poludnie", "W": "Zachod"}
@@ -61,6 +62,7 @@ def skorowidz_srlm():
                 break
             start += 1000
     s = pd.concat(czesci).to_crs(2177)
+    s["Rok"] = s["Rok"].astype(str)  # GDAL zgaduje typ osobno na każdej stronie, więc rok bywa liczbą albo tekstem
     s = s[s.intersects(wroclaw)].sort_values("Rok").drop_duplicates(["Godlo", "kierunek"], keep="last")  # najnowszy nalot
     s = s.rename(columns={"Godlo": "godlo", "Rok": "rok", "URL_do_pobrania": "url"})[["godlo", "kierunek", "rok", "url", "geometry"]]
     s.to_file(LISTA)
@@ -89,6 +91,7 @@ if __name__ == "__main__":
     parser.add_argument("--srlm", action="store_true", help="wszystkie arkusze przecinające rejony SRLM (cały Wrocław)")
     parser.add_argument("--tylko-lista", action="store_true", help="tylko policz arkusze i miejsce na dysku")
     args = parser.parse_args()
+    pobierz_dane()  # BDOT10k, NSP i SRLM, jeśli ich jeszcze nie ma; --srlm potrzebuje rejonów SRLM
     if args.srlm:
         lista = skorowidz_srlm()
         print(f"{lista.godlo.nunique()} arkuszy, {len(lista)} plików, lata nalotu: {sorted(lista.rok.unique())}")

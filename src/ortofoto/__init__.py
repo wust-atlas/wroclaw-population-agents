@@ -5,6 +5,7 @@ Moduły:
     budynki  - budynki z BDOT10k, ich wysokość z LiDAR-u i adresy z punktów adresowych OSM
     wycinki  - kadr budynku z każdego kierunku, dach przesunięty od kamery, wyprostowana fasada
     pobierz  - arkusze ze skorowidza GUGiK
+    dane     - BDOT10k, NSP 2021 i SRLM w naszych wersjach, sprawdzone sumą SHA-256
 """
 
 import os

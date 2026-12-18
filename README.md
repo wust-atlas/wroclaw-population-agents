@@ -22,11 +22,11 @@ Przebieg testowy to 3 arkusze ortofotomapy wokół pl. Grunwaldzkiego (680 budyn
 
 Python 3.12+: `uv sync` albo `pip install -e .` (wtedy bez `uv run`).
 
-Arkusze ortofotomapy pobiera `uv run python -m ortofoto.pobierz <godło> ...` (np. `6.148.12.04.2`; `--srlm` pobiera cały Wrocław). Ręcznie trzeba pobrać BDOT10k z [geoportalu Dolnego Śląska](https://geoportal.dolnyslask.pl/imap/#gpmap=gp103), `Grid_125_XLS.zip` z [ATOM GRID w GUS](https://geo.stat.gov.pl/atom-web/atom/GRID?spatial_dataset_identifier_code=GRID_2021_125m_xls&spatial_dataset_identifier_namespace=GRID) i SRLM (załącznik raportu UWr dla UMW w BIP UMW), rozpakować i ułożyć tak, bez zmiany nazw:
+Wszystkie dane pobiera kod. `uv run python -m ortofoto.pobierz <godło> ...` (np. `6.148.12.04.2`; `--srlm` pobiera cały Wrocław) pobiera arkusze ortofotomapy, a przed nimi, jeśli ich brak, trzy zbiory z `ortofoto.dane`: BDOT10k (warstwa budynków powiatu 0264 w wersji z 2026-06-19, z [wydania repozytorium](https://github.com/wust-atlas/wroclaw-population-agents/releases/tag/dane-bdot-2026-06-19), bo GUGiK udostępnia tylko bieżącą), NSP 2021 w kwadratach 125 m (`Grid_125_XLS.zip` z [ATOM GRID w GUS](https://geo.stat.gov.pl/atom-web/atom/GRID?spatial_dataset_identifier_code=GRID_2021_125m_xls&spatial_dataset_identifier_namespace=GRID)) i SRLM (załącznik raportu UWr dla UMW w BIP UMW). Każdy plik jest sprawdzany sumą SHA-256, więc wszędzie liczymy na tych samych danych. Układ w `data/`:
 
 ```text
 data/*_<godło>_{N,E,S,W}.tif                    ok. 80 MB każdy
-data/*/BDOT10K/PL.PZGiK.337.0264__OT_BUBD_A.xml  powiat 0264, ok. 320 MB
+data/0264_powiat_m.Wrocław/BDOT10K/PL.PZGiK.337.0264__OT_BUBD_A.xml
 data/populacja/Grid_125_{1,2}.xlsx
 data/SRLM/SRLM_Wroclaw_20221231.shp              i pozostałe pliki shapefile
 ```

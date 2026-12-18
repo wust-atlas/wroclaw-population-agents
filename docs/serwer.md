@@ -30,7 +30,7 @@ Do ustalenia z prowadzącym:
 | Arkusze ortofotomapy (826 godeł × 4 kierunki, nalot 2025) | 3304 | 247 GB | pobiera potok (krok 2) |
 | LiDAR: NMPT i NMT, kafle 1 km z budynkami | 280 + 280 | 4 GB | pobiera potok (krok 3) |
 | Punkty adresowe OSM, kafle 2 km | 109 | 34 MB | pobiera potok (krok 3) |
-| BDOT10k, NSP 2021, SRLM | 10 | 162 MB | paczka z laptopa (krok 1) |
+| BDOT10k, NSP 2021, SRLM | 9 | 162 MB | pobiera potok (krok 1) |
 | Obraz Dockera potoku | | ok. 1,5 GB | `docker compose build` |
 | Wagi Qwen3.8-27B w BF16 (27 mld parametrów × 2 B) | | 54 GB | wolumen `hf-cache` vLLM |
 | Wyniki i log modelu (rozumowanie, prompty) | | kilka GB | `wyniki/` |
@@ -38,7 +38,7 @@ Do ustalenia z prowadzącym:
 ## 0. Kod, Docker i plik .env
 
 ```bash
-git clone <repo> && cd ortofotomapa && git checkout <gałąź albo commit przebiegu>
+git clone https://github.com/wust-atlas/wroclaw-population-agents.git && cd wroclaw-population-agents
 docker run --rm --gpus all ubuntu nvidia-smi        # Docker widzi GPU
 mkdir -p data wyniki                                # przed pierwszym `docker compose run`, inaczej Docker założy je jako root
 docker compose build eksperyment                    # obraz potoku
@@ -61,16 +61,14 @@ nie ma w gicie.
 Każde długie polecenie uruchamiaj w `tmux` (sesja przetrwa rozłączenie SSH; wyjście: Ctrl-b d, powrót: `tmux a -t nazwa`)
 i z `tee`, bo `docker compose run --rm` usuwa kontener razem z jego logiem. `-T` wyłącza terminal, więc `tee` dostaje czysty tekst.
 
-## 1. Dane, które nie pobierają się same
+## 1. BDOT10k, NSP i SRLM (162 MB)
 
-Trzy rzeczy pobiera się ręcznie (README, sekcja „Instalacja i dane”), więc przekazujemy je w paczce zip (56 MB) do rozpakowania
-w `data/`:
-
-```text
-data/0264_powiat_m.Wrocław/BDOT10K/PL.PZGiK.337.0264__OT_BUBD_A.xml   BDOT10k, budynki całego Wrocławia
-data/populacja/Grid_125_{1,2}.xlsx                                     NSP 2021, kwadraty 125 m, cała Polska
-data/SRLM/SRLM_Wroclaw_20221231.*                                      SRLM, tylko do oceny
+```bash
+docker compose run --rm -T eksperyment ortofoto.dane
 ```
+
+Pobiera trzy zbiory do `data/` i sprawdza każdy plik sumą SHA-256, więc na serwerze są te same dane co u nas (README,
+sekcja „Instalacja i dane”). Robi to też samo `ortofoto.pobierz` z kroku 2, jeśli danych brak; ten krok tylko sprawdza je wcześniej.
 
 ## 2. Arkusze ortofotomapy (247 GB)
 
