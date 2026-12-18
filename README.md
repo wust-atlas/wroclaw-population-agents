@@ -4,7 +4,7 @@ Szacujemy, ile osób naprawdę mieszka w każdym budynku we Wrocławiu. Liczby t
 
 Model widzący obrazy (VLM), czyli świadek, ogląda budynek na zdjęciach lotniczych z 4 stron świata i czyta jego rekord z BDOT10k. Liczbę mieszkańców liczy wzór ze stałych z literatury, a świadek doważa go dwoma mnożnikami: udziałem mieszkalnym i gęstością. Drugi model, agent bilansujący, porównuje sumy ze spisem NSP 2021 i może dopytać świadka, a trzeci, szperacz, szuka w internecie liczby miejsc albo mieszkań dla największych budynków.
 
-Przebieg testowy to 3 arkusze ortofotomapy wokół pl. Grunwaldzkiego (680 budynków) na tanim modelu Claude Haiku; cały potok krok po kroku, z rysunkami i wynikiem tego przebiegu, pokazuje `notebooks/proof_of_concept.ipynb`. Docelowo cały Wrocław (826 arkuszy, ok. 70 tys. budynków) przejdzie przez otwarty Qwen3.8-27B na własnym serwerze (`docs/serwer.md`), a wynik ocenimy raz, na końcu, na SRLM, czyli szacowanej rzeczywistej liczbie mieszkańców w 375 rejonach.
+Przebieg testowy to 3 arkusze ortofotomapy wokół pl. Grunwaldzkiego (680 budynków) na tanim modelu Claude Haiku; cały potok krok po kroku, z rysunkami i wynikiem tego przebiegu, pokazuje `notebooks/proof_of_concept.ipynb`. Docelowo cały Wrocław (826 arkuszy, ok. 70 tys. budynków) przejdzie przez otwarty model na serwerze z GPU (`docs/serwer.md`; Qwen3.8-27B albo Mistral 5, `docs/modele.md`), a wynik ocenimy raz, na końcu, na SRLM, czyli szacowanej rzeczywistej liczbie mieszkańców w 375 rejonach.
 
 | Gdzie | Co |
 | --- | --- |
@@ -20,7 +20,7 @@ Przebieg testowy to 3 arkusze ortofotomapy wokół pl. Grunwaldzkiego (680 budyn
 
 ## Instalacja i dane
 
-Python 3.12+: `uv sync` albo `pip install -e .` (wtedy bez `uv run`).
+Python 3.12+: `uv sync` albo `pip install -e .` (wtedy bez `uv run`). Na serwerze z GPU wszystko idzie przez `docker compose` (`docs/serwer.md`).
 
 Wszystkie dane pobiera kod. `uv run python -m ortofoto.pobierz <godło> ...` (np. `6.148.12.04.2`; `--srlm` pobiera cały Wrocław) pobiera arkusze ortofotomapy, a przed nimi, jeśli ich brak, trzy zbiory z `ortofoto.dane`: BDOT10k (warstwa budynków powiatu 0264 w wersji z 2026-06-19, z [wydania repozytorium](https://github.com/wust-atlas/wroclaw-population-agents/releases/tag/dane-bdot-2026-06-19), bo GUGiK udostępnia tylko bieżącą), NSP 2021 w kwadratach 125 m (`Grid_125_XLS.zip` z [ATOM GRID w GUS](https://geo.stat.gov.pl/atom-web/atom/GRID?spatial_dataset_identifier_code=GRID_2021_125m_xls&spatial_dataset_identifier_namespace=GRID)) i SRLM (załącznik raportu UWr dla UMW w BIP UMW). Każdy plik jest sprawdzany sumą SHA-256, więc wszędzie liczymy na tych samych danych. Układ w `data/`:
 
@@ -68,7 +68,7 @@ Zdjęcia mają współrzędne, więc obrys z BDOT10k da się na nie nałożyć. 
 
 ## Jeden budynek od początku do końca
 
-Prawdziwy przebieg `arkusze_haiku` (Claude Haiku) dla akademika przy Piastowskiej 1. Świadek widzi typowy akademik i zostawia oba mnożniki na 1, więc wzór daje 378 osób. Spis ma w tym kwadracie 33 osoby, kwadrat dostaje flagę, a agent bilansujący przypisuje nadwyżkę stałej dla zamieszkania zbiorowego i o budynek nie pyta. Szperacz znajduje na stronie uczelni 802 miejsca dla obu segmentów akademika, z których ten dostaje 674 według powierzchni brutto.
+Prawdziwy przebieg `arkusze_haiku` (Claude Haiku) dla akademika przy Piastowskiej 1. Świadek widzi typowy akademik i zostawia oba mnożniki na 1, więc wzór daje 378 osób. Spis ma w tym kwadracie 33 osoby, kwadrat dostaje flagę, a agent bilansujący przypisuje nadwyżkę stałej dla zamieszkania zbiorowego i o budynek nie pyta. Szperacz znajduje na stronie uczelni 802 miejsca dla obu segmentów akademika. Dzielimy je według szacunku wzoru, a drugi segment to pawilon usługowy z wynikiem 0, więc akademik dostaje wszystkie 802.
 
 ![Schemat blokowy jednego budynku, od rekordu BDOT10k do wyniku](docs/przyklad_budynku.png)
 
@@ -140,4 +140,4 @@ Budynek przy granicy rejonów dzieli się według obrysu. Oceniamy rejony, któr
 - WAPE: jaką część ludzi trzeba by przesunąć między rejonami, gdyby suma szacunków równała się sumie SRLM (0 to ten sam rozkład),
 - rejony z największym i najmniejszym stosunkiem szacunku do SRLM: z nich wyciągamy wnioski, gdzie i dlaczego model się rozjeżdża.
 
-Punktem odniesienia jest sam spis rozłożony na rejony oraz baseline `objetosc_bdot`, na który rozkładamy ludność ze spisu. SRLM jest na koniec 2022 roku, a zdjęcia i BDOT10k z 2025, więc w rejonach z osiedlami oddanymi później spodziewamy się szacunku wyższego od SRLM. Możliwe wspólne źródło: SRLM liczy akademiki jako 95% miejsc z wykazów w internecie, a szperacz szuka liczby miejsc w tych samych wykazach, więc w rejonach z akademikami zgodność może częściowo wynikać ze wspólnych danych.
+Punktem odniesienia jest sam spis rozłożony na rejony oraz baseline `objetosc_bdot`, na który rozkładamy ludność ze spisu. SRLM jest na koniec 2022 roku, zdjęcia z 2025, a BDOT10k z 2026, więc w rejonach z osiedlami oddanymi później spodziewamy się szacunku wyższego od SRLM. Możliwe wspólne źródło: SRLM liczy akademiki jako 95% miejsc z wykazów w internecie, a szperacz szuka liczby miejsc w tych samych wykazach, więc w rejonach z akademikami zgodność może częściowo wynikać ze wspólnych danych.
