@@ -41,10 +41,11 @@ services:
     image: wroclaw-population-agents
     network_mode: host  # serwer modelu jest na localhost:8000
     environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_KEY:-${ANTHROPIC_API_KEY:-}}  # szperacz na Haiku
+      ANTHROPIC_API_KEY: ${ANTHROPIC_KEY:-${ANTHROPIC_API_KEY:-}}  # tylko gdy model_szperacza = claude-*
       ROWNOLEGLE: ${ROWNOLEGLE:-32}  # zapytania do serwera modelu naraz; vLLM łączy je w paczki
       LOKALNY_URL: ${LOKALNY_URL:-http://localhost:8000/v1}
       LOKALNY_KLUCZ: ${LOKALNY_KLUCZ:-brak}
+      SEARXNG_URL: ${SEARXNG_URL:-http://localhost:8080}  # wyszukiwarka szperacza na modelu lokalnym
       HOME: /tmp  # użytkownik z UID nie ma w obrazie katalogu domowego
     volumes:
       - ./data:/app/data
@@ -65,6 +66,8 @@ services:
       - --mm-encoder-tp-mode=data
       - --max-model-len=131072
       - --limit-mm-per-prompt={"image":8}
+      - --enable-auto-tool-choice  # narzędzia szperacza (szukaj, otworz)
+      - --tool-call-parser=qwen3_coder
 
   # Mistral 5 Nano (95B, 6,7B aktywnych), 1 karta H100 lub H200. Flagi z karty modelu na Hugging Face.
   vllm-mistral-nano:
@@ -76,6 +79,8 @@ services:
       - --config-format=mistral
       - --load-format=mistral
       - --reasoning-parser=mistral
+      - --enable-auto-tool-choice
+      - --tool-call-parser=mistral
       - --speculative-config={"method":"mtp","num_speculative_tokens":3}
       - --max-model-len=131072
       - --limit-mm-per-prompt={"image":8}
@@ -90,10 +95,24 @@ services:
       - --config-format=mistral
       - --load-format=mistral
       - --reasoning-parser=mistral
+      - --enable-auto-tool-choice
+      - --tool-call-parser=mistral
       - --speculative-config={"method":"mtp","num_speculative_tokens":3}
       - --tensor-parallel-size=${MISTRAL_FLASH_TP:-4}
       - --max-model-len=131072
       - --limit-mm-per-prompt={"image":8}
+
+  # Wyszukiwarka dla szperacza na modelu lokalnym; startuje z każdym profilem modelu, słucha tylko na localhost.
+  searxng:
+    profiles: ["qwen", "mistral-nano", "mistral-flash"]
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-szperacz-tylko-na-localhost}
+    volumes:
+      - ./docker/searxng/settings.yml:/etc/searxng/settings.yml
 
 volumes:
   hf-cache:

@@ -1,8 +1,8 @@
 # Wybór modelu
 
 Świadek i bilansujący mogą chodzić na trzech otwartych modelach. Każdy ma w `docker-compose.yml` własny serwer vLLM w osobnym
-profilu. Wszystkie słuchają na porcie 8000, więc naraz działa tylko jeden. Szperacz zawsze używa Claude Haiku (potrzebuje
-wyszukiwarki), więc zmiana modelu go nie dotyczy.
+profilu. Wszystkie słuchają na porcie 8000, więc naraz działa tylko jeden. Każdy profil uruchamia też SearXNG, lokalną
+wyszukiwarkę dla szperacza (niżej).
 
 | Profil | Model (pole `model` w TOML) | GPU | Obraz |
 | --- | --- | --- | --- |
@@ -37,6 +37,25 @@ Zmienne w `.env`, które dotyczą serwerów:
 Różnice między modelami potok obsługuje sam (`_wysilek` w `src/agenci/llm.py`). Qwen dostaje poziom rozumowania przez
 `chat_template_kwargs`, a Mistral w polu `reasoning_effort`, które zna tylko `low`, `high` i `max`. Nasze `medium` wysyłamy
 mu jako `high`.
+
+## Szperacz bez API Anthropic
+
+Bez `model_szperacza` w TOML szperacz chodzi na tym samym modelu co świadek i szuka przez SearXNG (kontener `searxng`, tylko
+na `localhost:8080`, ustawienia w `docker/searxng/settings.yml`). Model dostaje dwa narzędzia: `szukaj` (5 wyników: tytuł,
+adres, fragment) i `otworz` (tekst strony, do 6 tys. znaków). Najwyżej 2 wyszukiwania i 3 strony na budynek; potem osobne
+wywołanie daje JSON. Kosztuje 0 USD. Tak jest w `arkusze_mistral_nano.toml` i `arkusze_mistral_flash.toml`. Z
+`model_szperacza = "claude-haiku-5-5"` (pliki `*qwen*.toml`) szperacz szuka przez API Anthropic i potrzebuje
+`ANTHROPIC_API_KEY` w `.env`.
+
+Sprawdzenie po `docker compose up -d`:
+
+```bash
+curl -s 'http://localhost:8080/search?q=akademik+Piastowska+1+Wroc%C5%82aw&format=json' | head -c 300   # JSON z wynikami
+```
+
+Po próbie `agenci.kontrola` pokazuje w tabeli ról `ze_sladem` (wywołania szperacza z zapisanymi wyszukiwaniami) i trafienia
+szperacza. Wyszukiwarki za SearXNG mogą przy tysiącach zapytań z jednego adresu zacząć je odrzucać; wtedy w logu (`narzedzia`)
+widać puste wyniki, a szperacz odpowiada brak.
 
 ## Mistral 5: czego jeszcze nie wiemy
 

@@ -29,7 +29,7 @@ Model dostaje do 8 obrazów, każdy z podpisem, np. `Widok N: kamera patrzy na p
 
 ## Agenci
 
-Agent to jedno bezstanowe wywołanie modelu bez narzędzi, z odpowiedzią w JSON wymuszonym schematem. Stan trzyma kod, a wszystkie role obsługuje jeden `model` z TOML; tylko szperacz może mieć własny `model_szperacza`, bo wyszukiwarkę daje API Claude. Wywołania idą przez `llm.Klient`: model `claude-*` do API Anthropic, każdy inny (np. `Qwen/Qwen3.8-27B` albo Mistral 5, `docs/modele.md`) do serwera vLLM zgodnego z API OpenAI (`LOKALNY_URL`). Klient zapisuje odpowiedzi w SQLite, więc każda zmiana promptu to nowe wywołania, a przerwany przebieg wznawia się od miejsca awarii.
+Agent to jedno bezstanowe wywołanie modelu z odpowiedzią w JSON wymuszonym schematem; narzędzia ma tylko szperacz. Stan trzyma kod, a wszystkie role obsługuje jeden `model` z TOML; szperacz może mieć własny `model_szperacza`. Szperacz na Claude szuka wyszukiwarką API Anthropic, a na modelu lokalnym woła dwa narzędzia, które wykonuje nasz kod: `szukaj` (SearXNG, 5 wyników) i `otworz` (tekst strony); JSON daje osobne wywołanie końcowe z notatkami z szukania (`_szukaj_lokalnie` w `llm.py`). Wywołania idą przez `llm.Klient`: model `claude-*` do API Anthropic, każdy inny (np. `Qwen/Qwen3.8-27B` albo Mistral 5, `docs/modele.md`) do serwera vLLM zgodnego z API OpenAI (`LOKALNY_URL`). Klient zapisuje odpowiedzi w SQLite, więc każda zmiana promptu to nowe wywołania, a przerwany przebieg wznawia się od miejsca awarii.
 
 | Agent | Kiedy | Dostaje | Zwraca |
 | --- | --- | --- | --- |

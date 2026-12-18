@@ -42,7 +42,7 @@ class Konfiguracja:
     estymator: str = "wzor"  # objetosc_bdot, z_rekordu (baseline'y) | wzor (świadek + rubryka) | petla (wzór + uzgadnianie)
     szukaj: bool = False  # czy szperacz szuka w sieci liczby miejsc albo mieszkań dla największych budynków
     model: str = "claude-haiku-5-5"
-    model_szperacza: str | None = None  # szperacz potrzebuje wyszukiwarki z API Claude; None = ten sam model co reszta
+    model_szperacza: str | None = None  # None = ten sam model co reszta (lokalny szuka przez SearXNG); claude-* szuka przez API Anthropic
     arkusze: list[str] | None = None  # godła arkuszy; None = wszystkie arkusze z data/
 
     def __post_init__(self):

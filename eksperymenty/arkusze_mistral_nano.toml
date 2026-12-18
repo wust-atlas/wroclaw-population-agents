@@ -1,7 +1,6 @@
-# arkusze_qwen.toml na Mistral 5 Nano (serwer: docker compose --profile mistral-nano, docs/modele.md); szperacz zostaje na Haiku.
-opis = "3 arkusze: świadek, rubryka z literatury, pętla i szperacz; Mistral 5 Nano, szperacz Haiku 5.5"
+# arkusze_qwen.toml na Mistral 5 Nano (serwer: docker compose --profile mistral-nano, docs/modele.md); szperacz na tym samym modelu z wyszukiwarką SearXNG.
+opis = "3 arkusze: świadek, rubryka z literatury, pętla i szperacz; Mistral 5 Nano, szperacz przez SearXNG"
 estymator = "petla"
 szukaj = true
 model = "mistralai/NemoChonk-Nano-95B-A7B-Preview"
-model_szperacza = "claude-haiku-5-5"
 arkusze = ["6.148.12.04.2", "6.148.12.04.4", "6.148.12.05.1"]

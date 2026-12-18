@@ -1,5 +1,5 @@
 # Pierwsza próba Mistral 5 Nano (docs/modele.md): świadek, rubryka i pętla, bez szperacza. Ten sam przebieg ze szperaczem
-# (arkusze_mistral_nano.toml) weźmie odpowiedzi świadka i pętli z pamięci i zapłaci tylko za wyszukiwanie.
+# (arkusze_mistral_nano.toml) weźmie odpowiedzi świadka i pętli z pamięci i doliczy tylko szperacza.
 opis = "3 arkusze: świadek, rubryka z literatury i pętla, bez szperacza; Mistral 5 Nano"
 estymator = "petla"
 model = "mistralai/NemoChonk-Nano-95B-A7B-Preview"

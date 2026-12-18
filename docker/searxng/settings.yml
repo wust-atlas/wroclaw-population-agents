@@ -1,0 +1,6 @@
+# SearXNG dla szperacza na modelu lokalnym (docs/modele.md). Słucha tylko na localhost serwera.
+use_default_settings: true
+server:
+  limiter: false          # bez tego SearXNG blokuje seryjne zapytania z naszego kodu
+search:
+  formats: [html, json]   # bez json każde zapytanie API dostaje 403

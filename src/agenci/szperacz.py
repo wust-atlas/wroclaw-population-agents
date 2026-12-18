@@ -32,7 +32,7 @@ NA_ARKUSZ = 4  # oprócz ZAWSZE: najwięcej tyle budynków (grup segmentów) z j
 ZAWSZE = {"dom studencki", "internat lub bursa szkolna", "hotel robotniczy", "hotel", "motel", "pensjonat"}  # funkcje BDOT10k sprawdzane zawsze
 STYK = 0.5  # [m] segmenty bliżej siebie niż tyle uznajemy za stykające się
 MAX_WYSZUKAN = 2  # najwięcej tyle zapytań do wyszukiwarki na budynek
-ROWNOLEGLE = 8  # tyle szperaczy naraz; mniej niż świadków, bo idą do API Claude z limitem zapytań na minutę
+ROWNOLEGLE = 8  # tyle szperaczy naraz; mniej niż świadków, bo wyszukiwarki (API Claude, silniki za SearXNG) mają limity zapytań
 
 SCHEMAT = {
     "type": "object",
