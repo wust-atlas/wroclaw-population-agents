@@ -24,8 +24,8 @@ docker compose run --rm -T eksperyment agenci.kontrola arkusze_mistral_nano
 ```
 
 Gotowe próby na 3 arkuszach to `arkusze_qwen.toml`, `arkusze_mistral_nano.toml` i `arkusze_mistral_flash.toml`. Dla całego
-miasta skopiuj `wroclaw_qwen.toml` pod nową nazwą i zmień w nim `model`. Nazwa pliku jest nazwą przebiegu, więc wyniki
-różnych modeli nie nadpisują się. Log modelu (`wyniki/llm.sqlite`) też je rozróżnia, bo model jest częścią klucza.
+miasta są `wroclaw_qwen.toml` i `wroclaw_mistral_nano.toml`; dla Flasha skopiuj ten drugi pod nową nazwą i zmień w nim `model`.
+Nazwa pliku jest nazwą przebiegu, więc wyniki różnych modeli nie nadpisują się. Log modelu (`wyniki/llm.sqlite`) też je rozróżnia, bo model jest częścią klucza.
 
 Zmienne w `.env`, które dotyczą serwerów:
 

@@ -91,3 +91,13 @@ def test_liczba_szperacza_idzie_do_segmentow_wedlug_wzoru():
     wzor = pd.Series({"wiezowiec": 378.0, "pawilon": 0.0})  # świadek: pawilon to usługi
     assert podzial(802, wzor, b).to_dict() == {"wiezowiec": 802.0, "pawilon": 0.0}
     assert podzial(802, wzor * 0, b).to_dict() == {"wiezowiec": 641.6, "pawilon": 160.4}  # wzór daje 0: według powierzchni brutto
+
+
+def test_przebieg_calego_miasta_bierze_tylko_arkusze_z_4_kierunkami(monkeypatch):
+    from ortofoto import arkusze
+
+    def arkusz(godlo, x):
+        return arkusze.Arkusz(f"{godlo}.tif", godlo, (x, 0, x + 10, 10))
+
+    monkeypatch.setattr(arkusze, "ARKUSZE", {k: [arkusz("pelny", 0)] for k in "NEW"} | {"S": [arkusz("pelny", 0), arkusz("tylko_S", 10)]})
+    assert arkusze.zasieg.__wrapped__().bounds == (0, 0, 10, 10)

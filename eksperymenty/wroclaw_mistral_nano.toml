@@ -1,0 +1,5 @@
+# Cały Wrocław (wszystkie kompletne arkusze z data/) na Mistral 5 Nano (docs/modele.md); szperacz na tym samym modelu z wyszukiwarką SearXNG.
+opis = "Wrocław: świadek, rubryka z literatury, pętla i szperacz; Mistral 5 Nano, szperacz przez SearXNG"
+estymator = "petla"
+szukaj = true
+model = "mistralai/NemoChonk-Nano-95B-A7B-Preview"

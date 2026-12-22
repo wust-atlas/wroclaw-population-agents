@@ -30,6 +30,7 @@ from agenci.swiadkowie import SCHEMAT_OBSERWACJI, swiadek_wizualny
 from agenci.szperacz import poszukaj
 from ortofoto.arkusze import ARKUSZE
 from ortofoto.budynki import wczytaj_budynki
+from ortofoto.wycinki import dostepne_kierunki
 
 BASELINE = {"objetosc_bdot": objetosc_bdot, "z_rekordu": z_rekordu}  # bez modelu; objetosc_bdot daje m³, z_rekordu osoby
 KOLUMNY_SWIADKA = ["budynek", "liczba_widokow", *SCHEMAT_OBSERWACJI["required"], "mieszkancy", "zapasowy", "koszt_usd", "stop", "blad"]
@@ -43,7 +44,7 @@ class Konfiguracja:
     szukaj: bool = False  # czy szperacz szuka w sieci liczby miejsc albo mieszkań dla największych budynków
     model: str = "claude-haiku-5-5"
     model_szperacza: str | None = None  # None = ten sam model co reszta (lokalny szuka przez SearXNG); claude-* szuka przez API Anthropic
-    arkusze: list[str] | None = None  # godła arkuszy; None = wszystkie arkusze z data/
+    arkusze: list[str] | None = None  # godła arkuszy; None = wszystkie kompletne (4 kierunki) arkusze z data/
 
     def __post_init__(self):
         if self.estymator not in (*BASELINE, "wzor", "petla"):
@@ -56,7 +57,7 @@ def wczytaj_konfiguracje(sciezka):
 
 
 def obszar_konfiguracji(konf):
-    """Wielokąt, na którym działa przebieg: zasięg arkuszy o godłach `arkusze` albo None (wszystkie arkusze z data/)."""
+    """Wielokąt, na którym działa przebieg: zasięg arkuszy o godłach `arkusze` albo None (wszystkie kompletne arkusze z data/)."""
     if konf.arkusze is None:
         return None
     return unary_union([box(*a.bounds) for zrodla in ARKUSZE.values() for a in zrodla if a.godlo in konf.arkusze])
@@ -66,12 +67,14 @@ def _swiadek_i_wzor(klient, bud, ids, czesc=None):
     """Jeden wiersz predykcji na budynek: obserwacje świadka i liczba mieszkańców ze wzoru.
 
     Gdy świadek nie da odpowiedzi albo budynek się wywróci (kolumna blad), wynik to rubryka z samego rekordu (zapasowy = True).
-    czesc to plik CSV z gotowymi wierszami: budynki z niego (bez błędu) pomijamy, a nowe wiersze dopisujemy na bieżąco.
+    czesc to plik CSV z gotowymi wierszami: budynki z niego (bez błędu) pomijamy, a nowe wiersze dopisujemy na bieżąco. Budynek,
+    który od tamtej pory ma więcej zdjęć (pobrały się sąsiednie arkusze), liczymy od nowa.
     """
     gotowe = pd.DataFrame(columns=KOLUMNY_SWIADKA)
     if czesc is not None and czesc.exists():
         gotowe = pd.read_csv(czesc, dtype={"budynek": str})
         gotowe = gotowe[gotowe.blad.isna() & gotowe.budynek.isin(ids)]
+        gotowe = gotowe[gotowe.liczba_widokow == gotowe.budynek.map(lambda i: len(dostepne_kierunki(bud.loc[i])))]
         print(f"świadek: {len(gotowe)} budynków z {czesc.name}", flush=True)
         gotowe.to_csv(czesc, index=False)  # bez wierszy z błędem, które teraz spróbujemy jeszcze raz
     zostale = [i for i in ids if i not in set(gotowe.budynek)]

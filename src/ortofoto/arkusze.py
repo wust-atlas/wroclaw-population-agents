@@ -7,6 +7,7 @@ Przy imporcie czytamy tylko zasięgi; plik otwieramy przy pierwszym odczycie, a 
 """
 
 import threading
+from collections import Counter
 from functools import cache
 from typing import NamedTuple
 
@@ -60,8 +61,14 @@ def _otworz(sciezka):
 
 @cache
 def zasieg(kier=None):
-    """Obszar pokryty arkuszami jednego kierunku albo (kier=None) wszystkich razem."""
-    zrodla = ARKUSZE[kier] if kier else [s for v in ARKUSZE.values() for s in v]
+    """Obszar pokryty arkuszami jednego kierunku albo (kier=None) kompletnymi arkuszami, czyli takimi, które mają 4 kierunki."""
+    if kier:
+        zrodla = ARKUSZE[kier]
+    else:
+        ile = Counter(s.godlo for v in ARKUSZE.values() for s in v)
+        zrodla = [s for v in ARKUSZE.values() for s in v if ile[s.godlo] == len(KIERUNKI)]
+        if not zrodla:
+            raise FileNotFoundError(f"W {DATA} nie ma ani jednego arkusza ze wszystkich 4 kierunków")
     obszar = unary_union([box(*s.bounds) for s in zrodla])
     shapely.prepare(obszar)  # szybkie within() przy każdym budynku
     return obszar

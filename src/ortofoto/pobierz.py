@@ -6,7 +6,8 @@
 
 Najpierw pobiera BDOT10k, NSP i SRLM (ortofoto.dane), jeśli ich nie ma. Zerwane połączenie kod ponawia sam (ortofoto.siec),
 a plik, który mimo to się nie pobierze, nie zatrzymuje pozostałych i trafia na listę na końcu. Przerwane pobieranie wznawia to
-samo polecenie: gotowe pliki są pomijane, a niedokończone (końcówka .czesc) dociągane od miejsca przerwania.
+samo polecenie: gotowe pliki są pomijane, a niedokończone (końcówka .czesc) dociągane od miejsca przerwania. Pliki idą arkusz po
+arkuszu (4 kierunki, potem następny), więc na gotowych arkuszach można liczyć w trakcie pobierania.
 """
 
 import argparse
@@ -71,7 +72,7 @@ def skorowidz_srlm():
     return s
 
 
-def pobierz_pliki(adresy, watki=4):
+def pobierz_pliki(adresy, naraz=4):
     """Pobiera pliki do data/ (kilka naraz), pomija już pobrane. Nieudane wypisuje na końcu i kończy z kodem 1."""
     def jeden(url):
         plik = DATA / url.rsplit("/", 1)[1]
@@ -83,7 +84,7 @@ def pobierz_pliki(adresy, watki=4):
 
     brakujace = [u for u in adresy if not (DATA / u.rsplit("/", 1)[1]).exists()]
     print(f"{len(adresy)} plików, do pobrania {len(brakujace)} (ok. {len(brakujace) * MB_NA_PLIK / 1000:.0f} GB)", flush=True)
-    with ThreadPoolExecutor(watki) as ex:
+    with ThreadPoolExecutor(naraz) as ex:
         nieudane = []
         for n, (nazwa, blad) in enumerate(ex.map(jeden, brakujace), 1):
             print(f"{n}/{len(brakujace)} {nazwa}{f' NIEUDANY: {blad}' if blad else ''}", flush=True)
@@ -98,13 +99,14 @@ if __name__ == "__main__":
     parser.add_argument("godla", nargs="*", help="godła arkuszy, np. 6.148.12.04.2")
     parser.add_argument("--srlm", action="store_true", help="wszystkie arkusze przecinające rejony SRLM (cały Wrocław)")
     parser.add_argument("--tylko-lista", action="store_true", help="tylko policz arkusze i miejsce na dysku")
+    parser.add_argument("--naraz", type=int, default=4, help="ile plików pobierać naraz")
     args = parser.parse_args()
     pobierz_dane()  # BDOT10k, NSP i SRLM, jeśli ich jeszcze nie ma; --srlm potrzebuje rejonów SRLM
     if args.srlm:
         lista = skorowidz_srlm()
         print(f"{lista.godlo.nunique()} arkuszy, {len(lista)} plików, lata nalotu: {sorted(lista.rok.unique())}")
-        adresy = list(lista.url)
+        adresy = list(lista.sort_values(["godlo", "kierunek"]).url)  # arkusz po arkuszu
     else:
         adresy = [u for g in args.godla for u in adresy_godla(g)]
     if not args.tylko_lista:
-        pobierz_pliki(adresy)
+        pobierz_pliki(adresy, args.naraz)

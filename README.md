@@ -41,7 +41,7 @@ Jeden plik `eksperymenty/*.toml` to jeden przebieg. Pole `estymator` wybiera war
 estymator = "petla"
 szukaj = true                     # szperacz dla największych budynków
 model = "claude-haiku-5-5"        # albo np. "Qwen/Qwen3.8-27B" przez vLLM
-arkusze = ["6.148.12.04.2"]       # bez tego pola: wszystkie arkusze z data/
+arkusze = ["6.148.12.04.2"]       # bez tego pola: wszystkie arkusze z data/, które mają 4 kierunki
 ```
 
 ```bash
