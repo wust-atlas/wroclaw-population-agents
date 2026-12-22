@@ -24,6 +24,7 @@ from shapely.geometry import Point, box
 
 from ortofoto import DATA
 from ortofoto.arkusze import zasieg
+from ortofoto.siec import BLEDY_SIECI, pobierz_bajty
 
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 WCS = ("https://mapy.geoportal.gov.pl/wss/service/PZGIK/{0}/GRID1/WCS/{1}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage"
@@ -43,7 +44,7 @@ def _zapytaj(zapytanie, rundy=3):
                                          headers={"User-Agent": "wroclaw-population-agents/0.1"})
             try:
                 return json.load(urllib.request.urlopen(req, timeout=200))["elements"]
-            except OSError as e:  # HTTPError i timeout dziedziczą po OSError
+            except BLEDY_SIECI as e:
                 blad = e
         if runda < rundy - 1:
             time.sleep(60)
@@ -95,7 +96,7 @@ def model_wysokosci(nazwa, x, y):
     if not plik.exists():
         m = MARGINES_LIDAR
         ramka = Transformer.from_crs(2177, 2180, always_xy=True).transform_bounds(x - m, y - m, x + KAFEL_LIDAR + m, y + KAFEL_LIDAR + m)
-        odp = urllib.request.urlopen(WCS.format(*MODELE[nazwa], *(round(v) for v in ramka)), timeout=300).read()
+        odp = pobierz_bajty(WCS.format(*MODELE[nazwa], *(round(v) for v in ramka)), timeout=300)
         siatka = odp[odp.find(b"ncols"):].split(b"--wcs")[0]  # serwer pakuje siatkę ASCII w odpowiedź wieloczęściową
         KAFLE.mkdir(exist_ok=True)
         with tempfile.NamedTemporaryFile(suffix=".asc") as tmp:

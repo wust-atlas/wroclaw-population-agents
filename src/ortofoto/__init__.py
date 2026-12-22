@@ -6,6 +6,7 @@ Moduły:
     wycinki  - kadr budynku z każdego kierunku, dach przesunięty od kamery, wyprostowana fasada
     pobierz  - arkusze ze skorowidza GUGiK
     dane     - BDOT10k, NSP 2021 i SRLM w naszych wersjach, sprawdzone sumą SHA-256
+    siec     - ponawianie i wznawianie pobierania po zerwanym połączeniu
 """
 
 import os

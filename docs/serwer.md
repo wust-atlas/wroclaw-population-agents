@@ -78,9 +78,12 @@ docker compose run --rm -T eksperyment ortofoto.pobierz --srlm --tylko-lista   #
 docker compose run --rm -T eksperyment ortofoto.pobierz --srlm 2>&1 | tee wyniki/pobieranie.log
 ```
 
-`--srlm` bierze wszystkie arkusze, które przecinają rejony SRLM, z najnowszego nalotu, 4 pliki naraz. Przerwane pobieranie
-wznawia to samo polecenie: gotowe pliki są pomijane, niedokończone mają końcówkę `.czesc`. Skorowidz arkuszy zapisuje się
-w `data/skorowidz_ukosne.gpkg`. Próba z kroku 5 potrzebuje tylko trzech arkuszy, więc może ruszyć w trakcie pobierania:
+`--srlm` bierze wszystkie arkusze, które przecinają rejony SRLM, z najnowszego nalotu, 4 pliki naraz. Zerwane połączenie
+kod ponawia sam. Plik, który mimo to się nie pobierze, nie zatrzymuje pozostałych, a na końcu jest lista nieudanych. Przerwane
+pobieranie wznawia to samo polecenie: gotowe pliki są pomijane, a niedokończone (końcówka `.czesc`) dociągane od miejsca
+przerwania. Skorowidz arkuszy zapisuje się w `data/skorowidz_ukosne.gpkg`.
+
+Próba z kroku 5 potrzebuje tylko trzech arkuszy, więc może ruszyć w trakcie pobierania. W drugim oknie:
 
 ```bash
 docker compose run --rm -T eksperyment ortofoto.pobierz 6.148.12.04.2 6.148.12.04.4 6.148.12.05.1
@@ -158,7 +161,8 @@ nie stroimy: ocena na SRLM jest raz, na końcu.
 
 ## 6. Cały Wrocław
 
-Przed startem: wszystkie arkusze są na dysku (lista arkuszy wczytuje się raz, przy starcie przebiegu).
+Przed startem wszystkie arkusze muszą być na dysku. Przebieg wczytuje ich listę raz, przy starcie, a budynek bez kompletu
+czterech kierunków dostaje mniej zdjęć i taki wynik zostaje w `.czesc.csv`.
 
 ```bash
 ls data/*.tif | wc -l              # 3304

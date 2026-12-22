@@ -9,10 +9,10 @@ wersji, więc naszą (2026-06-19) trzymamy w wydaniu repozytorium na GitHubie.
 
 import hashlib
 import io
-import urllib.request
 import zipfile
 
 from ortofoto import DATA
+from ortofoto.siec import pobierz_bajty
 
 ZBIORY = [  # (adres paczki zip, {nazwa pliku w paczce: (ścieżka w data/, SHA-256)})
     ("https://github.com/wust-atlas/wroclaw-population-agents/releases/download/dane-bdot-2026-06-19/"
@@ -44,8 +44,7 @@ def pobierz_dane():
         if not brak:
             continue
         print(f"pobieram {adres}")
-        with urllib.request.urlopen(adres, timeout=600) as odp:
-            paczka = zipfile.ZipFile(io.BytesIO(odp.read()))
+        paczka = zipfile.ZipFile(io.BytesIO(pobierz_bajty(adres)))
         w_paczce = {n.rsplit("/", 1)[-1]: n for n in paczka.namelist()}  # SRLM leży w podkatalogu paczki
         for nazwa, (cel, suma) in brak.items():
             dane = paczka.read(w_paczce[nazwa])

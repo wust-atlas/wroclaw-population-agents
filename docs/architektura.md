@@ -83,7 +83,7 @@ Wynik rubryki mnożą `udzial_mieszkalny` i `gestosc` od świadka (1 to typowy b
 
 | Plik (domyślnie w `src/agenci/`) | Co tam jest, co tu zmienisz |
 | --- | --- |
-| `src/ortofoto/` | `arkusze.py`: TIF-y (otwierane leniwie, osobno w każdym wątku); `pobierz.py`: arkusze ze skorowidza GUGiK (`--srlm`: cały Wrocław); `budynki.py`: BDOT10k, wysokość z LiDAR-u i punkty adresowe OSM z kafli w `data/kafle/`; `wycinki.py`: wycinki, fasady, przesunięcie dachu `K` |
+| `src/ortofoto/` | `arkusze.py`: TIF-y (otwierane leniwie, osobno w każdym wątku); `pobierz.py`: arkusze ze skorowidza GUGiK (`--srlm`: cały Wrocław); `siec.py`: ponawianie i wznawianie po zerwanym połączeniu; `budynki.py`: BDOT10k, wysokość z LiDAR-u i punkty adresowe OSM z kafli w `data/kafle/`; `wycinki.py`: wycinki, fasady, przesunięcie dachu `K` |
 | `karta.py` | `Karta`, kolory obrysów |
 | `llm.py` | `Klient`: Anthropic albo vLLM, pamięć odpowiedzi, `PROBY` (ponowienia), `CENY`, `ROWNOLEGLE` (zmienna środowiskowa) |
 | `swiadkowie.py` | prompt i schemat świadka, `TYPY`, zakres `GESTOSC`, `dopytaj_swiadka` |

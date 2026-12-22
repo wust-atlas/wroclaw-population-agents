@@ -4,14 +4,15 @@
     python -m ortofoto.pobierz --srlm                        # wszystkie arkusze przecinające rejony SRLM (cały Wrocław)
     python -m ortofoto.pobierz --srlm --tylko-lista          # ile arkuszy i ile GB, bez pobierania
 
-Najpierw pobiera BDOT10k, NSP i SRLM (ortofoto.dane), jeśli ich nie ma. Przerwane pobieranie można wznowić tym samym poleceniem: gotowe pliki są pomijane, niedokończone mają końcówkę .czesc.
+Najpierw pobiera BDOT10k, NSP i SRLM (ortofoto.dane), jeśli ich nie ma. Zerwane połączenie kod ponawia sam (ortofoto.siec),
+a plik, który mimo to się nie pobierze, nie zatrzymuje pozostałych i trafia na listę na końcu. Przerwane pobieranie wznawia to
+samo polecenie: gotowe pliki są pomijane, a niedokończone (końcówka .czesc) dociągane od miejsca przerwania.
 """
 
 import argparse
 import io
 import re
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import geopandas as gpd
@@ -20,6 +21,7 @@ from pyproj import Transformer
 
 from ortofoto import DATA
 from ortofoto.dane import pobierz_dane
+from ortofoto.siec import BLEDY_SIECI, pobierz_bajty, pobierz_plik
 
 SKOROWIDZ = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WFS/skorOrtoUkosne"
 WARSTWY = {"N": "Polnoc", "E": "Wschod", "S": "Poludnie", "W": "Zachod"}
@@ -32,7 +34,7 @@ LISTA = DATA / "skorowidz_ukosne.gpkg"  # skorowidz dla obszaru SRLM zapisany po
 def _wfs(kier, **parametry):
     zapytanie = urllib.parse.urlencode({"SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature",
                                         "TYPENAMES": f"gugik:SkorowidzeOrtofotomapyUkosnej{WARSTWY[kier]}"} | parametry)
-    return urllib.request.urlopen(f"{SKOROWIDZ}?{zapytanie}", timeout=600).read()
+    return pobierz_bajty(f"{SKOROWIDZ}?{zapytanie}")
 
 
 def adresy_godla(godlo):
@@ -70,19 +72,25 @@ def skorowidz_srlm():
 
 
 def pobierz_pliki(adresy, watki=4):
-    """Pobiera pliki do data/ (kilka naraz), pomija już pobrane."""
+    """Pobiera pliki do data/ (kilka naraz), pomija już pobrane. Nieudane wypisuje na końcu i kończy z kodem 1."""
     def jeden(url):
         plik = DATA / url.rsplit("/", 1)[1]
-        if not plik.exists():
-            urllib.request.urlretrieve(url, plik.with_suffix(".czesc"))
-            plik.with_suffix(".czesc").rename(plik)
-        return plik.name
+        try:
+            pobierz_plik(url, plik)
+        except BLEDY_SIECI as e:
+            return plik.name, f"{type(e).__name__}: {e}"
+        return plik.name, None
 
     brakujace = [u for u in adresy if not (DATA / u.rsplit("/", 1)[1]).exists()]
     print(f"{len(adresy)} plików, do pobrania {len(brakujace)} (ok. {len(brakujace) * MB_NA_PLIK / 1000:.0f} GB)", flush=True)
     with ThreadPoolExecutor(watki) as ex:
-        for n, nazwa in enumerate(ex.map(jeden, brakujace), 1):
-            print(f"{n}/{len(brakujace)} {nazwa}", flush=True)
+        nieudane = []
+        for n, (nazwa, blad) in enumerate(ex.map(jeden, brakujace), 1):
+            print(f"{n}/{len(brakujace)} {nazwa}{f' NIEUDANY: {blad}' if blad else ''}", flush=True)
+            if blad:
+                nieudane.append(nazwa)
+    if nieudane:
+        raise SystemExit(f"Nie pobrano {len(nieudane)} plików, uruchom to samo polecenie jeszcze raz: {', '.join(nieudane)}")
 
 
 if __name__ == "__main__":
