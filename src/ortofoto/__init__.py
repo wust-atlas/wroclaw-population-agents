@@ -7,6 +7,7 @@ Moduły:
     pobierz  - arkusze ze skorowidza GUGiK
     dane     - BDOT10k, NSP 2021 i SRLM w naszych wersjach, sprawdzone sumą SHA-256
     siec     - ponawianie i wznawianie pobierania po zerwanym połączeniu
+    postep   - postęp długich etapów na ekranie
 """
 
 import os

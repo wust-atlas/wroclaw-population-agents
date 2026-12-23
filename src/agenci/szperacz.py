@@ -27,6 +27,7 @@ from shapely.geometry import box
 from agenci.estymatory import OSOBY_NA_MIESZKANIE, klasa_bdot
 from agenci.llm import Odpowiedz, tekst
 from ortofoto.arkusze import ARKUSZE, KOLEJNOSC
+from ortofoto.postep import z_postepem
 
 NA_ARKUSZ = 4  # oprócz ZAWSZE: najwięcej tyle budynków (grup segmentów) z jednego arkusza; wartość na start, do ustalenia z ekspertami
 ZAWSZE = {"dom studencki", "internat lub bursa szkolna", "hotel robotniczy", "hotel", "motel", "pensjonat"}  # funkcje BDOT10k sprawdzane zawsze
@@ -149,7 +150,7 @@ def poszukaj(klient, pred, bud):
             return Odpowiedz(None, 0.0, f"{type(e).__name__}: {e}"[:300])
 
     with ThreadPoolExecutor(ROWNOLEGLE) as ex:
-        odpowiedzi = list(ex.map(jeden, lista))
+        odpowiedzi = list(z_postepem(ex.map(jeden, lista), len(lista), "szperacz, grupy budynków", 100))
 
     p = pred.copy()
     p["mieszkancy_wzor"] = p.mieszkancy

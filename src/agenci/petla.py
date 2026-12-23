@@ -28,6 +28,7 @@ from agenci.llm import ROWNOLEGLE, tekst
 from agenci.statystyka import budynki_w_kwadratach, kompletne_kwadraty, sumy, udzialy
 from agenci.swiadkowie import OPIS, SCHEMAT_OBSERWACJI, dopytaj_swiadka
 from ortofoto.arkusze import zasieg
+from ortofoto.postep import z_postepem
 
 RUNDY = 2  # Du i in. 2024
 MAX_PYTAN = 20  # najwięcej tyle dopytań świadka z jednego wywołania agenta (limit kosztu)
@@ -182,7 +183,7 @@ def uzgodnij(klient, pred, bud, obszar=None):
             return kody, kandydaci, dane
 
         with ThreadPoolExecutor(ROWNOLEGLE) as ex:
-            odpowiedzi_agenta = list(ex.map(jedna, paczki))
+            odpowiedzi_agenta = list(z_postepem(ex.map(jedna, paczki), len(paczki), f"pętla, runda {runda}, paczki kwadratów"))
         pytania, w_rundzie = [], set()
         for kody, kandydaci, dane in odpowiedzi_agenta:
             if dane is None:  # odmowa modelu: ta paczka zostaje z dotychczasowym wynikiem
@@ -199,7 +200,7 @@ def uzgodnij(klient, pred, bud, obszar=None):
             return dopytaj_swiadka(klient, zbuduj_karte(bud.loc[p["budynek"]]), obs[p["budynek"]], p["atrybut"], p["pytanie"])
 
         with ThreadPoolExecutor(ROWNOLEGLE) as ex:
-            odpowiedzi = list(ex.map(zadaj, pytania))
+            odpowiedzi = list(z_postepem(ex.map(zadaj, pytania), len(pytania), f"pętla, runda {runda}, pytania do świadka", 100))
 
         wiersze = []
         for p, (nowa, odp) in zip(pytania, odpowiedzi):

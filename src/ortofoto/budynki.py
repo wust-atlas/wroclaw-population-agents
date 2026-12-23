@@ -6,9 +6,10 @@ Wysokość to różnica dwóch rastrów GUGiK ze skaningu laserowego (LiDAR): NM
 i NMT (sam teren, 1 m). Adres to punkty adresowe OSM (w Polsce głównie z importu PRG) leżące w obrysie budynku.
 """
 
+import itertools
 import json
 import tempfile
-import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +25,8 @@ from shapely.geometry import Point, box
 
 from ortofoto import DATA
 from ortofoto.arkusze import zasieg
-from ortofoto.siec import BLEDY_SIECI, pobierz_bajty
+from ortofoto.postep import z_postepem
+from ortofoto.siec import DLUGIE_PRZERWY, ponawiaj
 
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 WCS = ("https://mapy.geoportal.gov.pl/wss/service/PZGIK/{0}/GRID1/WCS/{1}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage"
@@ -36,19 +38,25 @@ KAFEL_LIDAR = 1000  # bok kafla [m] dla rastrów wysokości (0,5 m, więc ok. 20
 MARGINES_LIDAR = 100  # rastry sięgają tyle poza kafel, żeby objąć budynki na jego granicy
 
 
-def _zapytaj(zapytanie, rundy=3):
-    """Wysyła zapytanie do kolejnych serwerów Overpass, aż któryś odpowie; przy przeciążeniu czeka minutę i próbuje znowu."""
-    for runda in range(rundy):
-        for url in OVERPASS:
-            req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": zapytanie}).encode(),
-                                         headers={"User-Agent": "wroclaw-population-agents/0.1"})
-            try:
-                return json.load(urllib.request.urlopen(req, timeout=200))["elements"]
-            except BLEDY_SIECI as e:
-                blad = e
-        if runda < rundy - 1:
-            time.sleep(60)
-    raise blad
+def _zapytaj(zapytanie):
+    """Pyta serwery Overpass na zmianę, aż któryś odda pełną odpowiedź. Przeciążony serwer potrafi odesłać pustą odpowiedź
+    albo część punktów z polem `remark` (np. przekroczony czas); to też powód, żeby pytać dalej."""
+    serwery = itertools.cycle(OVERPASS)
+
+    def proba():
+        req = urllib.request.Request(next(serwery), data=urllib.parse.urlencode({"data": zapytanie}).encode(),
+                                     headers={"User-Agent": "wroclaw-population-agents/0.1"})
+        with urllib.request.urlopen(req, timeout=200) as odp:
+            tresc = odp.read()
+        try:
+            dane = json.loads(tresc)
+        except ValueError:
+            raise urllib.error.URLError("serwer odesłał pustą albo zepsutą odpowiedź") from None
+        if "remark" in dane:
+            raise urllib.error.URLError(dane["remark"])
+        return dane["elements"]
+
+    return ponawiaj(proba, "adresy OSM", DLUGIE_PRZERWY)
 
 
 def kafle(obszar, bok):
@@ -67,14 +75,18 @@ def _adresy_kafel(x, y):
         wiersze = [{"ulica": e["tags"].get("addr:street") or e["tags"].get("addr:place"), "numer": e["tags"]["addr:housenumber"],
                     "geometry": Point(e["lon"], e["lat"])} for e in elementy]
         KAFLE.mkdir(exist_ok=True)
-        gpd.GeoDataFrame(wiersze, geometry="geometry", crs=4326).to_file(plik, driver="GeoJSON")
-    return gpd.read_file(plik).to_crs(2177)
+        gpd.GeoDataFrame(wiersze, columns=["ulica", "numer", "geometry"], geometry="geometry", crs=4326).to_file(plik, driver="GeoJSON")
+    return gpd.read_file(plik).to_crs(2177).reindex(columns=["ulica", "numer", "geometry"])  # plik bez punktów nie ma kolumn
 
 
 def wczytaj_adresy(obszar=None):
     """Punkty adresowe z OSM (węzły z numerem domu, w Polsce głównie z importu PRG): kolumny ulica, numer; EPSG:2177."""
     obszar = obszar if obszar is not None else zasieg()
-    adresy = pd.concat([_adresy_kafel(x, y) for x, y in kafle(obszar, KAFEL_OSM)]).drop_duplicates()
+    lista = kafle(obszar, KAFEL_OSM)
+    if brak := [k for k in lista if not (KAFLE / f"osm_adresy_{k[0]}_{k[1]}.geojson").exists()]:
+        for _ in z_postepem((_adresy_kafel(x, y) for x, y in brak), len(brak), "pobieram adresy (kafle OSM)"):
+            pass
+    adresy = pd.concat([_adresy_kafel(x, y) for x, y in lista]).drop_duplicates()
     return adresy[adresy.ulica.notna()]
 
 
@@ -96,8 +108,15 @@ def model_wysokosci(nazwa, x, y):
     if not plik.exists():
         m = MARGINES_LIDAR
         ramka = Transformer.from_crs(2177, 2180, always_xy=True).transform_bounds(x - m, y - m, x + KAFEL_LIDAR + m, y + KAFEL_LIDAR + m)
-        odp = pobierz_bajty(WCS.format(*MODELE[nazwa], *(round(v) for v in ramka)), timeout=300)
-        siatka = odp[odp.find(b"ncols"):].split(b"--wcs")[0]  # serwer pakuje siatkę ASCII w odpowiedź wieloczęściową
+
+        def proba():
+            with urllib.request.urlopen(WCS.format(*MODELE[nazwa], *(round(v) for v in ramka)), timeout=300) as odp:
+                tresc = odp.read()
+            if b"ncols" not in tresc:
+                raise urllib.error.URLError("serwer odesłał odpowiedź bez rastra")
+            return tresc[tresc.find(b"ncols"):].split(b"--wcs")[0]  # siatka ASCII jest zapakowana w odpowiedź wieloczęściową
+
+        siatka = ponawiaj(proba, plik.name, DLUGIE_PRZERWY)
         KAFLE.mkdir(exist_ok=True)
         with tempfile.NamedTemporaryFile(suffix=".asc") as tmp:
             tmp.write(siatka)
@@ -122,8 +141,10 @@ def wysokosc_lidar(bud):
     srodki = bud.centroid
     kx, ky = ((srodki.x // KAFEL_LIDAR * KAFEL_LIDAR).astype(int).to_numpy(), (srodki.y // KAFEL_LIDAR * KAFEL_LIDAR).astype(int).to_numpy())
     grupy = bud.index.to_series().groupby([kx, ky])
-    with ThreadPoolExecutor(4) as ex:
-        list(ex.map(lambda k: [model_wysokosci(n, int(k[0]), int(k[1])) for n in ("nmpt", "nmt")], grupy.groups))
+    if brak := [(n, int(x), int(y)) for x, y in grupy.groups for n in MODELE if not (KAFLE / f"{n}_{x}_{y}.tif").exists()]:
+        with ThreadPoolExecutor(4) as ex:
+            for _ in z_postepem(ex.map(lambda b: model_wysokosci(*b), brak), len(brak), "pobieram wysokości (rastry LiDAR)"):
+                pass
     wynik = {}
     geom = bud.geometry.to_crs(2180)
     for k, idx in grupy.groups.items():

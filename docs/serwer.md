@@ -106,7 +106,8 @@ docker compose run --rm -T --entrypoint python eksperyment -c \
 ```
 
 Za pierwszym razem pobiera do `data/kafle/` 280 par kafli LiDAR-u i 109 kafli punktów adresowych OSM; to może trwać 1–3 godziny.
-Overpass bywa przeciążony: kod ponawia zapytania, a jeśli mimo to padnie, uruchom polecenie jeszcze raz (gotowe kafle zostają).
+Postęp widać na ekranie. Oba serwery bywają przeciążone: kod ponawia wtedy zapytania przez ponad 5 godzin, a jeśli mimo to padnie,
+uruchom polecenie jeszcze raz (gotowe kafle zostają).
 Robimy to osobno, żeby GPU nie czekało na pobieranie.
 
 ## 4. Serwer modelu (vLLM)
@@ -181,7 +182,8 @@ docker compose run --rm -T eksperyment agenci.eksperyment eksperymenty/wroclaw_q
 docker compose run --rm -T eksperyment agenci.kontrola wroclaw_qwen | tee wyniki/meta/kontrola_wroclaw_qwen.txt
 ```
 
-- Co 500 budynków przebieg wypisuje postęp.
+- Każdy etap wypisuje postęp (świadek co 100 budynków), a pierwsze 5 błędów świadka od razu widać na ekranie. Gdy błędy są od
+  początku, przerwij przebieg i sprawdź serwer modelu: bez niego budynki dostają wynik z samego rekordu.
 - **Wznawianie:** każdy gotowy budynek trafia od razu do `wyniki/eksperymenty/wroclaw_qwen.czesc.csv`, a każda odpowiedź modelu
   do `wyniki/eksperymenty.sqlite`. Po awarii (restart serwera, vLLM, rozłączenie) uruchom to samo polecenie: budynki z pliku
   `.czesc.csv` są pomijane, a pętla i szperacz dostają te same prompty, więc ich odpowiedzi przychodzą z pamięci.

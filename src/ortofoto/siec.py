@@ -10,12 +10,13 @@ import urllib.error
 import urllib.request
 
 PRZERWY = (5, 15, 60, 180, 300)  # [s] czekanie przed kolejnymi próbami jednego pobrania, razem ok. 9 minut
+DLUGIE_PRZERWY = (*PRZERWY, *[600] * 30)  # gdy awaria serwera zatrzymałaby cały przebieg: potem co 10 minut przez 5 godzin
 BLEDY_SIECI = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError, ssl.SSLError)  # bez np. pełnego dysku
 
 
-def ponawiaj(proba, nazwa):
+def ponawiaj(proba, nazwa, przerwy=PRZERWY):
     """Wynik proba(); po błędzie sieci czeka i próbuje znowu, a po ostatniej próbie albo gdy pliku nie ma (404), oddaje błąd."""
-    for przerwa in (*PRZERWY, None):
+    for przerwa in (*przerwy, None):
         try:
             return proba()
         except BLEDY_SIECI as e:

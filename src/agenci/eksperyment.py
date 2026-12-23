@@ -11,7 +11,6 @@ pliku, więc nie buduje dla nich kart od nowa. Plik znika po zapisaniu wyniku; p
 """
 
 import argparse
-import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -30,6 +29,7 @@ from agenci.swiadkowie import SCHEMAT_OBSERWACJI, swiadek_wizualny
 from agenci.szperacz import poszukaj
 from ortofoto.arkusze import ARKUSZE
 from ortofoto.budynki import wczytaj_budynki
+from ortofoto.postep import z_postepem
 from ortofoto.wycinki import dostepne_kierunki
 
 BASELINE = {"objetosc_bdot": objetosc_bdot, "z_rekordu": z_rekordu}  # bez modelu; objetosc_bdot daje m³, z_rekordu osoby
@@ -94,14 +94,14 @@ def _swiadek_i_wzor(klient, bud, ids, czesc=None):
                        "mieszkancy": z_rekordu(zbuduj_karte(bud.loc[budynek], obrazy=False))}
         return wiersz
 
-    wiersze, start = [], time.perf_counter()
+    wiersze, bledy = [], 0
     with ThreadPoolExecutor(ROWNOLEGLE) as ex:
-        for n, w in enumerate(ex.map(jeden, zostale), 1):
+        for w in z_postepem(ex.map(jeden, zostale), len(zostale), "świadek, budynki", 100):
             wiersze.append(w)
+            if "blad" in w and (bledy := bledy + 1) <= 5:  # np. serwer modelu nie odpowiada: widać to od razu, a nie po przebiegu
+                print(f"świadek, błąd przy budynku {w['budynek']}: {w['blad']}", flush=True)
             if czesc is not None:
                 pd.DataFrame([w]).reindex(columns=KOLUMNY_SWIADKA).to_csv(czesc, mode="a", header=not czesc.exists(), index=False)
-            if n % 500 == 0 or n == len(zostale):  # długi przebieg: postęp co 500 budynków
-                print(f"świadek: {n}/{len(zostale)} budynków, {(time.perf_counter() - start) / 60:.0f} min", flush=True)
     nowe = pd.DataFrame(wiersze).reindex(columns=KOLUMNY_SWIADKA)
     wynik = pd.concat([gotowe, nowe], ignore_index=True) if len(gotowe) else nowe
     # ta sama kolejność po wznowieniu co w przebiegu bez przerwy: od niej zależą prompty pętli, a więc trafienia w pamięć odpowiedzi

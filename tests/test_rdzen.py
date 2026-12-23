@@ -101,3 +101,40 @@ def test_przebieg_calego_miasta_bierze_tylko_arkusze_z_4_kierunkami(monkeypatch)
 
     monkeypatch.setattr(arkusze, "ARKUSZE", {k: [arkusz("pelny", 0)] for k in "NEW"} | {"S": [arkusz("pelny", 0), arkusz("tylko_S", 10)]})
     assert arkusze.zasieg.__wrapped__().bounds == (0, 0, 10, 10)
+
+
+def test_przygotowanie_budynkow_przetrwa_awarie_serwera(monkeypatch, tmp_path):
+    """Pusta odpowiedź, odpowiedź bez części danych i długa awaria nie wywracają przebiegu, a kafel bez adresów jest poprawny."""
+    import io
+    import json
+
+    import rasterio
+
+    from ortofoto import budynki, siec
+
+    pytane = []
+
+    def serwer(*odpowiedzi):
+        kolejka = iter(odpowiedzi)
+
+        def urlopen(zapytanie, timeout=None):
+            pytane.append(getattr(zapytanie, "full_url", zapytanie))
+            odp = next(kolejka)
+            if isinstance(odp, Exception):
+                raise odp
+            return io.BytesIO(odp)
+
+        monkeypatch.setattr(budynki.urllib.request, "urlopen", urlopen)
+
+    monkeypatch.setattr(siec.time, "sleep", lambda s: None)
+    monkeypatch.setattr(budynki, "KAFLE", tmp_path / "kafle")
+
+    urwane = json.dumps({"elements": [], "remark": "runtime error: Query timed out"}).encode()
+    serwer(b"", urwane, json.dumps({"elements": []}).encode())
+    assert budynki.wczytaj_adresy(box(0, 0, 10, 10)).empty
+    assert pytane == [budynki.OVERPASS[0], budynki.OVERPASS[1], budynki.OVERPASS[0]]
+
+    raster = b"ncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 1\n10 20\n"
+    serwer(*[TimeoutError("The read operation timed out")] * 20, b"<ServiceException/>", b"--wcs\n\n" + raster + b"--wcs--")
+    with rasterio.open(budynki.model_wysokosci("nmpt", 0, 0)) as r:
+        assert r.read(1).tolist() == [[10, 20]]
